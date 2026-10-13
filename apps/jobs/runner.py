@@ -56,6 +56,7 @@ from .exigencias import (  # noqa: F401 - re-exportadas: las importan pruebas y 
     _crs_declarado_del_trabajo,
     _exigir_crs,
     _exigir_crudo_entero,
+    _exigir_destino_fijo,
     _exigir_memoria,
     _exigir_metros,
 )
@@ -245,6 +246,7 @@ def _ejecutar(job: ConversionJob) -> Resultado:
 
     _exigir_crs(job, inspeccion)
     _exigir_metros(job, inspeccion)
+    _exigir_destino_fijo(job)
     _exigir_memoria(job, inspeccion)
     _exigir_crudo_entero(job, inspeccion)
 

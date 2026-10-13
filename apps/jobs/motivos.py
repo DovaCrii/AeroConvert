@@ -103,6 +103,11 @@ MOTIVOS: dict[str, Motivo] = dict(
         ),
         # --- El par no se puede --------------------------------------------
         _m("par-no-soportado", "Ese formato de destino no se puede escribir."),
+        _m(
+            "crs-destino-fijo",
+            "Ese formato se escribe siempre en un sistema fijo y no admite pedirle otro.",
+            "Quite el sistema de destino, o use GeoPackage o FlatGeobuf.",
+        ),
         _m("extension-no-convertible", "No se convierte esa extensión."),
         _m("formato-no-reconocido", "No se pudo reconocer el formato del archivo."),
         # --- Sistema de referencia -----------------------------------------

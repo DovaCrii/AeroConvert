@@ -239,12 +239,42 @@ class TestElComando:
         argv = motores.MotorOgrPmtiles().plan(invertido).argv
         assert _valores(argv, "-dsco") == ["MINZOOM=9", "MAXZOOM=9"]
 
-    def test_pmtiles_etiqueta_el_origen_solo_si_una_persona_lo_declaro(self, tmp_path):
-        propio = _trabajo(tmp_path, "pmtiles", source_crs_origin=crs_mod.INCRUSTADO)
-        assert "-a_srs" not in motores.MotorOgrPmtiles().plan(propio).argv
+    @pytest.mark.parametrize("formato", sorted(NUEVOS))
+    def test_etiqueta_el_origen_solo_si_una_persona_lo_declaro(self, formato, tmp_path):
+        clase = NUEVOS[formato][0]
+        propio = _trabajo(tmp_path, formato, source_crs_origin=crs_mod.INCRUSTADO)
+        assert "-a_srs" not in clase().plan(propio).argv
 
-        declarado = _trabajo(tmp_path, "pmtiles", source_crs_origin=crs_mod.DECLARADO)
-        argv = motores.MotorOgrPmtiles().plan(declarado).argv
+        declarado = _trabajo(tmp_path, formato, source_crs_origin=crs_mod.DECLARADO)
+        argv = clase().plan(declarado).argv
+        assert _valores(argv, "-a_srs") == ["EPSG:32719"]
+        assert "-t_srs" not in argv and "-s_srs" not in argv
+
+    @pytest.mark.parametrize("formato", ["geoparquet", "flatgeobuf"])
+    def test_declarado_y_reproyectando_va_de_uno_a_otro_nunca_con_a_srs(self, formato, tmp_path):
+        """`-a_srs` y `-t_srs` juntos los rechaza `ogr2ogr`: se usa `-s_srs` y `-t_srs`."""
+        trabajo = _trabajo(
+            tmp_path,
+            formato,
+            source_crs_origin=crs_mod.DECLARADO,
+            target_crs_code="4326",
+        )
+        argv = NUEVOS[formato][0]().plan(trabajo).argv
+        assert _valores(argv, "-s_srs") == ["EPSG:32719"]
+        assert _valores(argv, "-t_srs") == ["EPSG:4326"]
+        assert "-a_srs" not in argv
+
+    def test_pmtiles_nunca_pone_un_t_srs_aunque_se_lo_pidan(self, tmp_path):
+        """Lo pedido lo rechaza el runner (`crs-destino-fijo`); el motor no lo sustituye callado."""
+        trabajo = _trabajo(
+            tmp_path,
+            "pmtiles",
+            source_crs_origin=crs_mod.DECLARADO,
+            target_crs_code="4326",
+            options={"crs_destino": "32719"},
+        )
+        argv = motores.MotorOgrPmtiles().plan(trabajo).argv
+        assert "-t_srs" not in argv and "-s_srs" not in argv
         assert _valores(argv, "-a_srs") == ["EPSG:32719"]
 
     def test_desde_un_formato_nuevo_hacia_uno_clasico_es_la_conversion_de_siempre(self, tmp_path):
@@ -298,11 +328,35 @@ class TestElCrsNoSeAdivina:
             runner._exigir_crs(_job(usuario, "pmtiles"), _Insp())
         assert fallo.value.codigo == "crs-ausente"
 
-    def test_pmtiles_desde_un_origen_que_lleva_su_crs_dentro_sigue_y_avisa(self, usuario):
-        """Un GeoPackage trae su sistema aunque la inspección no lo lea: no se exige declararlo."""
-        job = _job(usuario, "pmtiles", origen="gpkg")
-        runner._exigir_crs(job, _Insp())  # no lanza
-        assert any("tampoco lo tendra" in e.message for e in job.eventos.all())
+    @pytest.mark.parametrize("origen", ["gpkg", "geojson", "shp", "dxf"])
+    def test_pmtiles_sin_crs_leido_ni_declarado_se_detiene_sea_cual_sea_el_origen(
+        self, usuario, origen
+    ):
+        """«Llevar el CRS dentro» no es leerlo: sin sistema leído, no se supone uno."""
+        with pytest.raises(runner.TrabajoFallido) as fallo:
+            runner._exigir_crs(_job(usuario, "pmtiles", origen=origen), _Insp())
+        assert fallo.value.codigo == "crs-ausente"
+
+    def test_pmtiles_pide_otro_sistema_de_destino_y_se_rechaza_con_motivo_estable(self, usuario):
+        job = _job(usuario, "pmtiles", target_crs_code="32719")
+        with pytest.raises(runner.TrabajoFallido) as fallo:
+            runner._exigir_destino_fijo(job)
+        assert fallo.value.codigo == "crs-destino-fijo"
+        assert "GeoPackage" in fallo.value.mensaje
+        from apps.jobs import motivos
+
+        assert "crs-destino-fijo" in motivos.MOTIVOS
+
+    def test_pmtiles_tambien_rechaza_el_sistema_de_destino_que_llega_por_las_opciones(
+        self, usuario
+    ):
+        job = _job(usuario, "pmtiles", options={"crs_destino": "EPSG:32719"})
+        with pytest.raises(runner.TrabajoFallido):
+            runner._exigir_destino_fijo(job)
+
+    def test_pmtiles_pidiendo_su_propio_sistema_pasa_y_los_otros_no_se_miran(self, usuario):
+        runner._exigir_destino_fijo(_job(usuario, "pmtiles", target_crs_code="3857"))
+        runner._exigir_destino_fijo(_job(usuario, "flatgeobuf", target_crs_code="32719"))
 
     @pytest.mark.parametrize("destino", ["geoparquet", "flatgeobuf"])
     def test_los_que_no_reproyectan_solo_avisan(self, usuario, destino):
@@ -327,6 +381,148 @@ class TestElCrsNoSeAdivina:
         assert not list(job.eventos.all())
 
 
+# --- La inspección lee el CRS de GeoPackage y GeoJSON (sin GDAL) -----------------------------
+
+
+def _gpkg_a_mano(ruta: Path, *, srs_id, organizacion="EPSG", codigo=32719, capas=("lotes",)):
+    """Un GeoPackage mínimo, escrito con sqlite3: lo justo para que la inspección lea su sistema."""
+    import sqlite3
+
+    conexion = sqlite3.connect(str(ruta))
+    conexion.executescript(
+        """
+        CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER PRIMARY KEY,
+            organization TEXT, organization_coordsys_id INTEGER, definition TEXT);
+        CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT, srs_id INTEGER);
+        CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT,
+            geometry_type_name TEXT, srs_id INTEGER, z INTEGER, m INTEGER);
+        INSERT INTO gpkg_spatial_ref_sys VALUES
+            ('Undefined cartesian SRS', -1, 'NONE', -1, 'undefined'),
+            ('Undefined geographic SRS', 0, 'NONE', 0, 'undefined');
+        """
+    )
+    if srs_id > 0:
+        conexion.execute(
+            "INSERT INTO gpkg_spatial_ref_sys VALUES ('x', ?, ?, ?, 'undefined')",
+            (srs_id, organizacion, codigo),
+        )
+    for capa in capas:
+        conexion.execute("INSERT INTO gpkg_contents VALUES (?, 'features', ?)", (capa, srs_id))
+        conexion.execute(
+            "INSERT INTO gpkg_geometry_columns VALUES (?, 'geom', 'POINT', ?, 0, 0)",
+            (capa, srs_id),
+        )
+    conexion.commit()
+    conexion.close()
+
+
+class TestLaInspeccionLeeElCrs:
+    def test_geopackage_con_epsg(self, tmp_path):
+        ruta = tmp_path / "a.gpkg"
+        _gpkg_a_mano(ruta, srs_id=32719)
+        crs = deteccion.crs_de_geopackage(ruta)
+        assert crs.conocido and crs.codigo == "32719" and crs.origen == crs_mod.INCRUSTADO
+
+    @pytest.mark.parametrize("srs_id", [0, -1])
+    def test_geopackage_con_srs_indefinido_es_ausencia(self, tmp_path, srs_id):
+        ruta = tmp_path / "a.gpkg"
+        _gpkg_a_mano(ruta, srs_id=srs_id)
+        assert not deteccion.crs_de_geopackage(ruta).conocido
+
+    def test_geopackage_cuyas_capas_no_coinciden_no_elige_ninguna(self, tmp_path):
+        import sqlite3
+
+        ruta = tmp_path / "a.gpkg"
+        _gpkg_a_mano(ruta, srs_id=32719, capas=("a", "b"))
+        with sqlite3.connect(str(ruta)) as c:
+            c.execute("UPDATE gpkg_geometry_columns SET srs_id = 4326 WHERE table_name = 'b'")
+        assert not deteccion.crs_de_geopackage(ruta).conocido
+
+    def test_geopackage_ilegible_es_ausencia(self, tmp_path):
+        ruta = tmp_path / "a.gpkg"
+        ruta.write_bytes(b"no es sqlite")
+        assert not deteccion.crs_de_geopackage(ruta).conocido
+
+    @pytest.mark.parametrize(
+        ("nombre", "esperado"),
+        [
+            ("urn:ogc:def:crs:EPSG::32719", "32719"),
+            ("EPSG:32719", "32719"),
+            ("urn:ogc:def:crs:OGC:1.3:CRS84", "4326"),
+        ],
+    )
+    def test_geojson_con_crs(self, tmp_path, nombre, esperado):
+        ruta = tmp_path / "a.geojson"
+        ruta.write_text(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "crs": {"type": "name", "properties": {"name": nombre}},
+                    "features": [],
+                }
+            ),
+            newline="\n",
+        )
+        assert deteccion.crs_de_geojson(ruta).codigo == esperado
+
+    def test_geojson_sin_crs_cuenta_como_ausente_aunque_la_norma_diga_4326(self, tmp_path):
+        ruta = tmp_path / "a.geojson"
+        ruta.write_text(
+            '{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},'
+            ' "geometry": {"type": "Point", "coordinates": [120, 45]}}]}',
+            newline="\n",
+        )
+        assert not deteccion.crs_de_geojson(ruta).conocido
+
+    def test_la_inspeccion_completa_lo_expone(self, tmp_path):
+        ruta = tmp_path / "a.gpkg"
+        _gpkg_a_mano(ruta, srs_id=32719)
+        assert deteccion.inspeccionar(ruta).crs.codigo == "32719"
+        sin = tmp_path / "b.gpkg"
+        _gpkg_a_mano(sin, srs_id=0)
+        assert not deteccion.inspeccionar(sin).crs.conocido
+
+
+# --- Varias capas: no se entrega un archivo al que le faltan --------------------------------------
+
+
+class TestLasCapas:
+    @pytest.mark.parametrize("formato", ["geoparquet", "flatgeobuf"])
+    def test_un_origen_de_varias_capas_no_se_da_por_bueno(self, formato, tmp_path, monkeypatch):
+        clase, _, extension = NUEVOS[formato]
+        origen = tmp_path / "multi.gpkg"
+        origen.write_bytes(b"x")
+        salida = tmp_path / f"multi{extension}"
+        salida.write_bytes(b"x")
+
+        def falso(ruta):
+            capas = 3 if Path(ruta) == origen else 1
+            return {"layers": [{"name": f"c{i}", "featureCount": 4} for i in range(capas)]}
+
+        monkeypatch.setattr(motores, "_ogrinfo", falso)
+        trabajo = TrabajoDeMentira(
+            source_path=str(origen), output_path=str(salida), target_format_code=formato
+        )
+        v = clase().verificar(trabajo, salida)
+        assert not v.correcta and v.codigo_motivo == "salida-invalida"
+        assert "3 capas" in v.motivo
+
+    def test_las_mismas_capas_pasan(self, tmp_path, monkeypatch):
+        origen = tmp_path / "multi.gpkg"
+        origen.write_bytes(b"x")
+        salida = tmp_path / "multi.pmtiles"
+        salida.write_bytes(b"x")
+        monkeypatch.setattr(
+            motores,
+            "_ogrinfo",
+            lambda ruta: {"layers": [{"name": n, "featureCount": 2} for n in ("a", "b")]},
+        )
+        trabajo = TrabajoDeMentira(
+            source_path=str(origen), output_path=str(salida), target_format_code="pmtiles"
+        )
+        assert motores.MotorOgrPmtiles().verificar(trabajo, salida).correcta
+
+
 # --- El original no se toca (regla 5), en cada camino de fallo -------------------------------
 
 
@@ -340,7 +536,7 @@ class TestElOriginalNoSeToca:
 
     @pytest.fixture(autouse=True)
     def _entorno(self, monkeypatch, ogr_falso, registro):
-        ogr_falso({"FLATGEOBUF"})
+        ogr_falso({"PARQUET", "FLATGEOBUF", "PMTILES"})
         # Sin `ogrinfo` en esta máquina (como en CI): la verificación lo pregunta y no puede.
         monkeypatch.setattr(motores, "_bin", lambda n: str(Path("no") / "existe" / n))
 
@@ -353,12 +549,17 @@ class TestElOriginalNoSeToca:
         for motor in guardado:
             registry.registrar(motor)
 
-    def _correr(self, usuario, tmp_path, monkeypatch, codigo_python):
+    def _correr(self, usuario, tmp_path, monkeypatch, codigo_python, formato):
+        clase, _, extension = NUEVOS[formato]
         origen = tmp_path / "lotes.geojson"
-        origen.write_text('{"type": "FeatureCollection", "features": []}', newline="\n")
+        origen.write_text(
+            '{"type": "FeatureCollection", "crs": {"type": "name", "properties": '
+            '{"name": "urn:ogc:def:crs:EPSG::32719"}}, "features": []}',
+            newline="\n",
+        )
         antes = _huella(origen)
 
-        class MotorQueMiente(motores.MotorOgrFlatgeobuf):
+        class MotorQueMiente(clase):
             def plan(self, trabajo):
                 plan = super().plan(trabajo)
                 parcial = str(ruta_parcial(plan.ruta_de_salida))
@@ -375,31 +576,58 @@ class TestElOriginalNoSeToca:
             source_path=str(origen),
             source_name=origen.name,
             source_format_code="geojson",
-            target_format_code="flatgeobuf",
-            output_path=str(tmp_path / "lotes.fgb"),
+            target_format_code=formato,
+            output_path=str(tmp_path / f"lotes{extension}"),
         )
         runner.ejecutar(job)
         job.refresh_from_db()
         assert _huella(origen) == antes
-        assert not (tmp_path / "lotes.fgb").exists(), "no se entrega lo que no verificó"
-        assert not ruta_parcial(tmp_path / "lotes.fgb").exists()
+        assert not (tmp_path / f"lotes{extension}").exists(), "no se entrega lo que no verificó"
+        assert not ruta_parcial(tmp_path / f"lotes{extension}").exists(), "queda un parcial"
         return job
 
-    def test_sale_con_codigo_cero_y_sin_archivo(self, usuario, tmp_path, monkeypatch):
-        job = self._correr(usuario, tmp_path, monkeypatch, "pass")
+    @pytest.mark.parametrize("formato", sorted(NUEVOS))
+    def test_sale_con_codigo_cero_y_sin_archivo(self, usuario, tmp_path, monkeypatch, formato):
+        job = self._correr(usuario, tmp_path, monkeypatch, "pass", formato)
         assert job.status == ERROR and job.reason_code == "sin-salida"
 
-    def test_sale_con_codigo_cero_y_el_archivo_vacio(self, usuario, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("formato", sorted(NUEVOS))
+    def test_sale_con_codigo_cero_y_el_archivo_vacio(self, usuario, tmp_path, monkeypatch, formato):
         job = self._correr(
-            usuario, tmp_path, monkeypatch, "import sys; open(sys.argv[1], 'wb').close()"
+            usuario,
+            tmp_path,
+            monkeypatch,
+            "import sys; open(sys.argv[1], 'wb').close()",
+            formato,
         )
         assert job.status == ERROR and job.reason_code == "salida-invalida"
 
-    def test_sale_con_codigo_cero_y_basura_que_ogr_no_lee(self, usuario, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("formato", sorted(NUEVOS))
+    def test_sale_con_codigo_cero_y_basura_que_ogr_no_lee(
+        self, usuario, tmp_path, monkeypatch, formato
+    ):
         job = self._correr(
-            usuario, tmp_path, monkeypatch, "import sys; open(sys.argv[1], 'wb').write(b'basura')"
+            usuario,
+            tmp_path,
+            monkeypatch,
+            "import sys; open(sys.argv[1], 'wb').write(b'basura')",
+            formato,
         )
         assert job.status == ERROR and job.reason_code == "salida-invalida"
+
+    @pytest.mark.parametrize("formato", sorted(NUEVOS))
+    def test_sale_con_codigo_distinto_de_cero_dejando_un_parcial_a_medias(
+        self, usuario, tmp_path, monkeypatch, formato
+    ):
+        """Un origen de varias capas hacia Parquet: `ogr2ogr` sale con 1 y deja la primera."""
+        job = self._correr(
+            usuario,
+            tmp_path,
+            monkeypatch,
+            "import sys; open(sys.argv[1], 'wb').write(b'a medias'); sys.exit(1)",
+            formato,
+        )
+        assert job.status == ERROR and job.reason_code != "sin-salida"
 
 
 # --- Contra GDAL de verdad ---------------------------------------------------------------------
@@ -566,3 +794,141 @@ class TestContraGdalDeVerdad:
         assert resultado.estado == "done", job.reason_detail
         capa = _ogrinfo(Path(job.output_path), "-features")["layers"][0]
         assert sorted(f["properties"]["nombre"] for f in capa["features"]) == ["L1", "L2", "L3"]
+
+    # --- CRS ausente, CRS declarado y varias capas (revisión de reglas) ---------------------------
+
+    def _ogr2ogr(self, *args):
+        subprocess.run(  # noqa: S603 - argumentos fijos; el programa es de GDAL
+            [motores._bin("ogr2ogr"), *args],
+            check=True, capture_output=True, timeout=120,
+            env=os.environ | motores.entorno_de_gdal(),
+        )  # fmt: skip
+
+    def _intentar(self, usuario, tmp_path, origen, origen_codigo, destino, **campos):
+        antes = _huella(origen)
+        salida = tmp_path / f"fuera{NUEVOS[destino][2]}"
+        job = ConversionJob.objects.create(
+            owner=usuario,
+            source_path=str(origen),
+            source_name=origen.name,
+            source_format_code=origen_codigo,
+            target_format_code=destino,
+            output_path=str(salida),
+            **campos,
+        )
+        resultado = runner.ejecutar(job)
+        job.refresh_from_db()
+        assert _huella(origen) == antes, "el original cambió"
+        return job, salida, resultado
+
+    def _sin_crs_en_geojson(self, tmp_path) -> Path:
+        ruta = tmp_path / "sin_crs.geojson"
+        ruta.write_text(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {"nombre": "X"},
+                            "geometry": {"type": "Point", "coordinates": [120.0, 45.0]},
+                        }
+                    ],
+                }
+            ),
+            newline="\n",
+        )
+        return ruta
+
+    def test_geojson_sin_crs_hacia_pmtiles_se_detiene_y_no_deja_archivo(self, usuario, tmp_path):
+        """Con x=120, y=45 saldría en 120° E, 45° N sin fallar: no se supone un sistema."""
+        origen = self._sin_crs_en_geojson(tmp_path)
+        job, salida, resultado = self._intentar(usuario, tmp_path, origen, "geojson", "pmtiles")
+        assert resultado.estado == "error" and job.reason_code == "crs-ausente"
+        assert not salida.exists() and not ruta_parcial(salida).exists()
+
+    def test_geopackage_sin_srs_hacia_pmtiles_se_detiene_y_no_deja_archivo(self, usuario, tmp_path):
+        import sqlite3
+
+        origen = tmp_path / "sin_srs.gpkg"
+        self._ogr2ogr("-f", "GPKG", str(origen), str(self._sin_crs_en_geojson(tmp_path)))
+        with sqlite3.connect(str(origen)) as c:
+            c.execute("UPDATE gpkg_geometry_columns SET srs_id = 0")
+            c.execute("UPDATE gpkg_contents SET srs_id = 0")
+        # El oráculo confirma que, para OGR, esa capa no tiene sistema.
+        campo = _ogrinfo(origen, "-so")["layers"][0]["geometryFields"][0]
+        assert "Undefined" in campo.get("coordinateSystem", {}).get("wkt", "Undefined")
+
+        job, salida, resultado = self._intentar(usuario, tmp_path, origen, "gpkg", "pmtiles")
+        assert resultado.estado == "error" and job.reason_code == "crs-ausente"
+        assert not salida.exists() and not ruta_parcial(salida).exists()
+
+    @pytest.mark.parametrize("destino", ["geoparquet", "flatgeobuf", "pmtiles"])
+    def test_shp_sin_prj_con_el_crs_declarado_sale_con_ese_crs(self, usuario, tmp_path, destino):
+        origen_geojson = tmp_path / "lotes.geojson"
+        _geojson_sintetico(origen_geojson)
+        origen = tmp_path / "lotes.shp"
+        self._ogr2ogr("-f", "ESRI Shapefile", str(origen), str(origen_geojson))
+        origen.with_suffix(".prj").unlink()
+        assert not origen.with_suffix(".prj").exists()
+
+        job, salida, resultado = self._intentar(
+            usuario,
+            tmp_path,
+            origen,
+            "shp",
+            destino,
+            source_crs_authority="EPSG",
+            source_crs_code="32719",
+            source_crs_origin=crs_mod.DECLARADO,
+        )
+        assert resultado.estado == "done", job.reason_detail
+        wkt = _ogrinfo(salida, "-so")["layers"][0]["geometryFields"][0]["coordinateSystem"]["wkt"]
+        esperado = "Pseudo-Mercator" if destino == "pmtiles" else "UTM zone 19S"
+        assert esperado in wkt
+
+    def test_origen_de_varias_capas_hacia_pmtiles_conserva_las_dos(self, usuario, tmp_path):
+        multi = self._geopackage_de_dos_capas(tmp_path)
+        job, salida, resultado = self._intentar(usuario, tmp_path, multi, "gpkg", "pmtiles")
+        assert resultado.estado == "done", job.reason_detail
+        capas = _ogrinfo(salida, "-so")["layers"]
+        assert sorted(c["name"] for c in capas) == ["capa_a", "capa_b"]
+
+    @pytest.mark.parametrize("destino", ["geoparquet", "flatgeobuf"])
+    def test_origen_de_varias_capas_hacia_un_formato_de_una_sola_capa_no_se_entrega(
+        self, usuario, tmp_path, destino
+    ):
+        """`ogr2ogr` sale con error y deja la primera capa: ni se entrega ni queda un parcial."""
+        multi = self._geopackage_de_dos_capas(tmp_path)
+        job, salida, resultado = self._intentar(usuario, tmp_path, multi, "gpkg", destino)
+        assert resultado.estado == "error"
+        assert not salida.exists() and not ruta_parcial(salida).exists()
+
+    def _geopackage_de_dos_capas(self, tmp_path) -> Path:
+        for nombre, puntos in (("capa_a", [[495000, 7318000]]), ("capa_b", [[495100, 7318100]])):
+            (tmp_path / f"{nombre}.geojson").write_text(
+                json.dumps(
+                    {
+                        "type": "FeatureCollection",
+                        "crs": {
+                            "type": "name",
+                            "properties": {"name": "urn:ogc:def:crs:EPSG::32719"},
+                        },
+                        "features": [
+                            {
+                                "type": "Feature",
+                                "properties": {"k": i},
+                                "geometry": {"type": "Point", "coordinates": p},
+                            }
+                            for i, p in enumerate(puntos)
+                        ],
+                    }
+                ),
+                newline="\n",
+            )
+        multi = tmp_path / "multi.gpkg"
+        self._ogr2ogr("-f", "GPKG", str(multi), str(tmp_path / "capa_a.geojson"), "-nln", "capa_a")
+        self._ogr2ogr(
+            "-f", "GPKG", "-update", str(multi), str(tmp_path / "capa_b.geojson"), "-nln", "capa_b"
+        )
+        return multi

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -289,6 +290,7 @@ def inspeccionar(ruta: str | Path) -> Inspeccion:
     _leer_trimble(ruta, hallazgos)
     _leer_rinex(ruta, hallazgos)
     _leer_landxml(ruta, hallazgos)
+    _leer_crs_vectorial(ruta, hallazgos)
     _resolver_el_crs_restante(ruta, hallazgos)
 
     codigo = hallazgos.codigo
@@ -541,6 +543,83 @@ def _leer_landxml(ruta: Path, h: _Hallazgos) -> None:
                 "número de EPSG: no se usa. Declare el sistema al convertir."
             )
     h.avisos.extend(_avisos_de_landxml(cabecera_landxml))
+
+
+#: Cuánto de un GeoJSON se mira buscando su miembro `crs`. Suele ser de lo primero que se escribe.
+BYTES_DE_GEOJSON = 1_048_576
+_CRS_DE_GEOJSON = re.compile(rb'"crs"\s*:\s*\{.*?"name"\s*:\s*"([^"]+)"', re.DOTALL)
+_EPSG_EN_NOMBRE = re.compile(r"(?:EPSG:{1,2}|EPSG/0/)(\d{3,6})\s*$", re.IGNORECASE)
+
+
+def crs_de_geojson(ruta: Path) -> crs_mod.Crs:
+    """El sistema que **declara** el miembro `crs` de un GeoJSON; `SIN_CRS` si no lo declara.
+
+    Un GeoJSON sin `crs` queda sin sistema leído, aunque la norma (RFC 7946) diga WGS 84: es lo
+    que el archivo no dice, y una libreta de coordenadas UTM guardada como GeoJSON sin `crs` no
+    está en 4326. Quien sepa que lo está, lo declara. `OGC:CRS84` (4326 con longitud primero)
+    sí se reconoce: lo escribe el archivo.
+    """
+    try:
+        with open(ruta, "rb") as archivo:
+            cabeza = archivo.read(BYTES_DE_GEOJSON)
+    except OSError:
+        return crs_mod.SIN_CRS
+    coincidencia = _CRS_DE_GEOJSON.search(cabeza)
+    if not coincidencia:
+        return crs_mod.SIN_CRS
+    nombre = coincidencia.group(1).decode("utf-8", errors="replace").strip()
+    if nombre.upper().endswith("CRS84"):
+        return crs_mod.epsg(4326, origen=crs_mod.INCRUSTADO)
+    epsg_ = _EPSG_EN_NOMBRE.search(nombre)
+    if not epsg_:
+        return crs_mod.SIN_CRS
+    try:
+        return crs_mod.epsg(int(epsg_.group(1)), origen=crs_mod.INCRUSTADO)
+    except ValueError:
+        return crs_mod.SIN_CRS
+
+
+def crs_de_geopackage(ruta: Path) -> crs_mod.Crs:
+    """El sistema de las capas de un GeoPackage vectorial, leído de sus tablas.
+
+    `srs_id` 0 (cartesiano sin definir) y -1 (geográfico sin definir) son **ausencia**, no un
+    sistema. Si las capas no coinciden entre sí, no se elige ninguna: sin CRS leído.
+    """
+    import sqlite3
+
+    try:
+        with sqlite3.connect(f"file:{ruta}?mode=ro", uri=True, timeout=2) as conexion:
+            ids = {fila[0] for fila in conexion.execute("SELECT srs_id FROM gpkg_geometry_columns")}
+            if len(ids) != 1:
+                return crs_mod.SIN_CRS
+            srs_id = ids.pop()
+            if srs_id is None or srs_id <= 0:
+                return crs_mod.SIN_CRS
+            fila = conexion.execute(
+                "SELECT organization, organization_coordsys_id, definition "
+                "FROM gpkg_spatial_ref_sys WHERE srs_id = ?",
+                (srs_id,),
+            ).fetchone()
+    except sqlite3.Error:
+        return crs_mod.SIN_CRS
+    if fila is None:
+        return crs_mod.SIN_CRS
+    organizacion, codigo, definicion = fila
+    if str(organizacion or "").upper() == "EPSG" and codigo and int(codigo) > 0:
+        return crs_mod.epsg(int(codigo), origen=crs_mod.INCRUSTADO)
+    if definicion and str(definicion).strip().lower() != "undefined":
+        return crs_mod.desde_wkt(str(definicion), origen=crs_mod.INCRUSTADO)
+    return crs_mod.SIN_CRS
+
+
+def _leer_crs_vectorial(ruta: Path, h: _Hallazgos) -> None:
+    """GeoPackage y GeoJSON llevan su sistema **dentro**: se lee, no se supone."""
+    if h.crs.conocido:
+        return
+    if h.codigo == "gpkg":
+        h.crs = crs_de_geopackage(ruta)
+    elif h.codigo == "geojson":
+        h.crs = crs_de_geojson(ruta)
 
 
 def _resolver_el_crs_restante(ruta: Path, h: _Hallazgos) -> None:

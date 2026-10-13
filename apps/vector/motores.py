@@ -852,25 +852,78 @@ class MotorOgrDestinoModerno(Motor):
             emite_progreso=False,
         )
 
-    def _argumentos_propios(self, trabajo) -> list[str]:
-        """El CRS y las opciones. Mismas reglas que `MotorOgrVector`: solo si lo piden."""
-        opciones = dict(trabajo.options or {})
-        argv: list[str] = []
-        declarado = str(opciones.get("crs_destino", "") or "").strip()
+    def _crs_de_origen_declarado(self, trabajo) -> str:
+        """`EPSG:xxxx` si **una persona** lo declaró porque el archivo no lo trae; si no, vacío.
+
+        Lo leído del archivo lo manda el archivo y no se toca. Lo declarado se aplica: sin esto, un
+        SHP sin `.prj` con EPSG:32719 declarado salía sin CRS (se perdía la declaración).
+        """
+        if getattr(trabajo, "source_crs_origin", "") != "declarado":
+            return ""
+        codigo = getattr(trabajo, "source_crs_code", "") or ""
+        if not codigo:
+            return ""
+        return f"{getattr(trabajo, 'source_crs_authority', '') or 'EPSG'}:{codigo}"
+
+    def _crs_de_destino(self, trabajo) -> str:
+        """El sistema al que se pidió reproyectar, o vacío (no se reproyecta salvo que se pida)."""
+        declarado = str((trabajo.options or {}).get("crs_destino", "") or "").strip()
         if trabajo.target_crs_code:
-            argv += [
-                "-t_srs",
-                f"{trabajo.target_crs_authority or 'EPSG'}:{trabajo.target_crs_code}",
-            ]
-        elif declarado:
-            argv += ["-t_srs", declarado if ":" in declarado else f"EPSG:{declarado}"]
+            return f"{trabajo.target_crs_authority or 'EPSG'}:{trabajo.target_crs_code}"
+        if declarado:
+            return declarado if ":" in declarado else f"EPSG:{declarado}"
+        return ""
+
+    def _opciones_del_formato(self, trabajo) -> list[str]:
+        """Lo que solo este formato pide (PMTiles: el zoom)."""
+        return []
+
+    def _argumentos_propios(self, trabajo) -> list[str]:
+        """El CRS y las opciones. `-a_srs` y `-t_srs` juntos los rechaza `ogr2ogr`."""
+        opciones = dict(trabajo.options or {})
+        origen = self._crs_de_origen_declarado(trabajo)
+        objetivo = self._crs_de_destino(trabajo)
+        argv: list[str] = []
+        if origen and objetivo:
+            argv += ["-s_srs", origen, "-t_srs", objetivo]
+        elif origen:
+            argv += ["-a_srs", origen]
+        elif objetivo:
+            argv += ["-t_srs", objetivo]
+        argv += self._opciones_del_formato(trabajo)
         if opciones.get("solo_geometria"):
             argv += ["-select", ""]
         argv += ["-overwrite"]
         return argv
 
     def verificar(self, trabajo, salida: Path) -> Verificacion:
-        return _verificar_con_ogrinfo(trabajo, salida, super().verificar(trabajo, salida))
+        """Lo de siempre, y además **que no se haya perdido ninguna capa**.
+
+        GeoParquet y FlatGeobuf guardan una sola capa: con un origen de varias (GeoPackage, GML)
+        `ogr2ogr` sale con error y deja la primera. Si algún día saliera con 0, esto lo ve: no se
+        entrega un archivo al que le faltan capas y que «tiene entidades».
+        """
+        base = _verificar_con_ogrinfo(trabajo, salida, super().verificar(trabajo, salida))
+        if not base.correcta or trabajo.target_format_code != self.destino:
+            return base
+        de_origen = _ogrinfo(Path(trabajo.source_path))
+        de_salida = _ogrinfo(salida)
+        if de_origen is None or de_salida is None:
+            return base
+        capas_origen = len(de_origen.get("layers", []) or [])
+        capas_salida = len(de_salida.get("layers", []) or [])
+        if capas_origen > capas_salida:
+            return Verificacion(
+                correcta=False,
+                motivo=(
+                    f"El origen tiene {capas_origen} capas y la salida solo {capas_salida}: "
+                    f"{self.nombre} no las guarda todas. Convierta una capa por archivo, o use "
+                    "GeoPackage."
+                ),
+                codigo_motivo="salida-invalida",
+                detalles={**base.detalles, "capas_origen": capas_origen},
+            )
+        return base
 
 
 class MotorOgrGeoparquet(MotorOgrDestinoModerno):
@@ -898,8 +951,9 @@ class MotorOgrPmtiles(MotorOgrDestinoModerno):
     Tres diferencias con los otros dos, todas medidas contra GDAL 3.12 y no supuestas:
 
     - **Siempre reproyecta** (a EPSG:3857), así que sin CRS en el origen la conversión se detiene
-      (`Formato.reproyecta_siempre`) y no se acepta un `-t_srs` aparte: lo que se pide es el CRS
-      del origen y lo demás lo hace el controlador. Sin CRS, OGR falla con «Invalid latitude».
+      (`Formato.reproyecta_siempre`) y no se acepta un `-t_srs` aparte: pedir otro sistema de
+      destino lo rechaza el runner con `crs-destino-fijo`. Sin CRS leído ni declarado la
+      conversión se detiene antes de llegar aquí (`crs-ausente`).
     - **Las entidades se parten por tesela**: una línea de dos tramos sale como varias entidades
       (`MultiLineString`) y un polígono grande en trozos. El recuento de salida **no** es el de
       entrada, y por eso el oráculo comprueba atributos y CRS, y «al menos tantas».
@@ -947,25 +1001,16 @@ class MotorOgrPmtiles(MotorOgrDestinoModerno):
             ),
         )
 
-    def _argumentos_propios(self, trabajo) -> list[str]:
+    def _crs_de_destino(self, trabajo) -> str:
+        """Ninguno: las teselas son EPSG:3857 y lo pedido de otro modo lo rechaza el runner
+        (`crs-destino-fijo`), nunca se sustituye en silencio."""
+        return ""
+
+    def _opciones_del_formato(self, trabajo) -> list[str]:
         opciones = dict(trabajo.options or {})
-        argv: list[str] = []
-
-        # El sistema del origen, **solo** cuando lo declaró una persona porque el archivo no lo
-        # trae (regla 3: se anota en la bitácora y se etiqueta; nunca se adivina). Si el archivo
-        # lo trae, lo manda el archivo.
-        autoridad = getattr(trabajo, "source_crs_authority", "") or "EPSG"
-        codigo = getattr(trabajo, "source_crs_code", "") or ""
-        if codigo and getattr(trabajo, "source_crs_origin", "") == "declarado":
-            argv += ["-a_srs", f"{autoridad}:{codigo}"]
-
         minimo = _zoom(opciones.get("zoom_minimo"), self.ZOOM_MINIMO)
         maximo = max(_zoom(opciones.get("zoom_maximo"), self.ZOOM_MAXIMO), minimo)
-        argv += ["-dsco", f"MINZOOM={minimo}", "-dsco", f"MAXZOOM={maximo}"]
-        if opciones.get("solo_geometria"):
-            argv += ["-select", ""]
-        argv += ["-overwrite"]
-        return argv
+        return ["-dsco", f"MINZOOM={minimo}", "-dsco", f"MAXZOOM={maximo}"]
 
 
 def _zoom(valor, por_omision: int) -> int:

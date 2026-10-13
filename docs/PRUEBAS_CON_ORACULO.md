@@ -1088,11 +1088,18 @@ EPSG:32719, de esquina (495000, 7318000), (495200, 7318000) y (495400, 7318000),
   salen como `MultiPolygon`. Vueltos a UTM 19 sur con pyproj, la caja de las teselas cae a ≤ 5 m de
   (495000, 7318000) y (495500, 7318100). En una prueba de exploración, un polígono y una línea de dos
   vértices dieron **tres** entidades (la línea se partió por tesela, `MultiLineString`): el recuento de
-  salida no es el de entrada, y la prueba exige «al menos tres». Un origen **sin CRS** hace fallar a
-  `ogr2ogr` («PROJ: webmerc: Invalid latitude»), de ahí que el trabajo se detenga antes si el origen no
-  trae su sistema dentro.
-- El original conserva `sha256` y `mtime` en el camino feliz y en los tres desenlaces malos de un motor
-  que devuelve 0 (sin archivo, archivo vacío, basura que `ogrinfo` no lee).
+  salida no es el de entrada, y la prueba exige «al menos tres».
+- **Sin CRS no se convierte (revisión de reglas, misma corrida):** un GeoJSON sin `crs` con un punto en
+  x=120, y=45, y un GeoPackage al que se le puso `srs_id` 0 (`ogrinfo` lo lee como «Undefined geographic
+  SRS»), hacia PMTiles terminan en `crs-ausente`, sin archivo ni parcial y con el original intacto. Sin esa parada, `ogr2ogr` los reproyecta sin fallar a 120° E, 45° N (lo señaló la revisión; no se midió aparte).
+- **CRS declarado:** un SHP sin `.prj` con EPSG:32719 declarado sale de GeoParquet y FlatGeobuf con «UTM zone
+  19S» y de PMTiles con «Pseudo-Mercator» (lo lee `ogrinfo`).
+- **Varias capas:** un GeoPackage de dos capas hacia PMTiles conserva `capa_a` y `capa_b`; hacia FlatGeobuf y
+  GeoParquet `ogr2ogr` sale con error y deja la primera capa, y el trabajo termina en error sin archivo ni
+  parcial.
+- El original conserva `sha256` y `mtime` en el camino feliz y, **en los tres destinos**, en cuatro
+  desenlaces malos (sin archivo, archivo vacío y basura que `ogrinfo` no lee, los tres con código 0; y
+  código distinto de cero dejando un `.parcial`, que se borra).
 
 **Lo que esta corrida no prueba:**
 

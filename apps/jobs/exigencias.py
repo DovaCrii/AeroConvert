@@ -112,16 +112,10 @@ def _exigir_crs(job: ConversionJob, inspeccion) -> None:
 
     destino = catalogo.FORMATOS.get(job.target_format_code)
     origen = catalogo.FORMATOS.get(job.source_format_code)
-    # PMTiles reproyecta siempre a Web Mercator, así que equivale a pedir una reproyección **cuando
-    # el origen no trae su sistema dentro** (SHP sin .prj, DXF, DGN): ahí no hay de dónde partir.
-    # Un GeoPackage o un GeoJSON sí lo traen aunque la inspección no los lea; si de verdad faltara,
-    # `ogr2ogr` se niega a escribir una tesela sin saber de dónde parten las coordenadas.
-    reproyecta = bool(job.target_crs_code) or bool(
-        destino
-        and destino.reproyecta_siempre
-        and origen is not None
-        and not origen.lleva_crs_incrustado
-    )
+    # PMTiles reproyecta siempre a Web Mercator, así que equivale a pedir una reproyección: sin
+    # sistema leído (GeoPackage, GeoJSON, SHP con .prj) ni declarado, no hay
+    # de dónde partir. Con x=120, y=45 una tesela saldría en 120° E, 45° N sin fallar.
+    reproyecta = bool(job.target_crs_code) or bool(destino and destino.reproyecta_siempre)
 
     # **Coordenadas locales, declaradas por una persona.** Una nube de escáner sin GNSS no
     # tiene EPSG que poner: está en el sistema de la estación, con el origen en 0. Para ella
@@ -228,6 +222,28 @@ def _exigir_metros(job: ConversionJob, inspeccion) -> None:
         "sistema de referencia: el dibujo saldría midiendo milésimas de unidad. Declara a "
         "qué sistema proyectado hay que llevarlo — para esta zona suele ser un UTM en metros.",
     )
+
+
+def _exigir_destino_fijo(job: ConversionJob) -> None:
+    """Un formato que se escribe siempre en un sistema no admite que se pida otro.
+
+    PMTiles son teselas en EPSG:3857. Pedirle otro sistema de destino y escribir igual en 3857 sería
+    entregar algo distinto de lo pedido sin decirlo: se para, con `crs-destino-fijo`.
+    """
+    from apps.formats import catalogo
+
+    destino = catalogo.FORMATOS.get(job.target_format_code)
+    if destino is None or not destino.reproyecta_siempre or not destino.crs_de_salida:
+        return
+    pedido = str(job.target_crs_code or (job.options or {}).get("crs_destino", "") or "").strip()
+    pedido = pedido.upper().removeprefix("EPSG:")
+    if pedido and pedido != destino.crs_de_salida:
+        raise TrabajoFallido(
+            "crs-destino-fijo",
+            f"{destino.nombre} se escribe siempre en EPSG:{destino.crs_de_salida} y no admite "
+            f"pedirle EPSG:{pedido}. Quite el sistema de destino, o use GeoPackage o "
+            "FlatGeobuf, que sí lo admiten.",
+        )
 
 
 def _crs_declarado_del_trabajo(job: ConversionJob):

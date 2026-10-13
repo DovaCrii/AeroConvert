@@ -107,9 +107,13 @@ formatos nuevos se pasa por GeoPackage. Una libreta de puntos todavía no los ti
 
 - **GeoParquet y FlatGeobuf** llevan el CRS y los atributos dentro y no reproyectan salvo que se pida.
 - **PMTiles** son teselas en Web Mercator, para un visor sin servidor: es una entrega para **ver**, no para
-  medir. Reproyecta siempre, así que sin CRS en el origen (SHP sin `.prj`, DXF) la conversión se detiene
-  (regla 3); las entidades se parten por tesela (el recuento de salida es mayor o igual) y el zoom máximo
+  medir. Reproyecta siempre, así que sin CRS leído ni declarado (GeoJSON sin `crs`, GeoPackage con SRS
+  indefinido, SHP sin `.prj`, DXF) la conversión se detiene (regla 3), y pedirle otro sistema de destino se
+  rechaza con `crs-destino-fijo`; las entidades se parten por tesela (el recuento de salida es mayor o igual) y el zoom máximo
   (14 por omisión) lo decide quien entrega.
+- **Un CRS declarado a mano se aplica** en los tres (`-a_srs`, o `-s_srs` con `-t_srs` si además se
+  reproyecta). **Varias capas:** GeoParquet y FlatGeobuf guardan una; un origen de varias (GeoPackage, GML)
+  no se entrega, la verificación compara las capas (`salida-invalida`). PMTiles conserva todas.
 - **Quién los abre:** QGIS los abre los tres por OGR; el visor web, PMTiles y FlatGeobuf por rangos HTTP.
   Civil 3D y ArcGIS Pro **no** figuran como destinos de estos formatos porque no se comprobó que los abran;
   para ellos, GeoPackage o Shapefile.

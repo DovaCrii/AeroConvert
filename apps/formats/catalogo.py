@@ -91,10 +91,14 @@ class Formato:
     #:
     #: PMTiles son teselas en Web Mercator: el motor no puede escribir una sola tesela sin saber de
     #: qué sistema parten las coordenadas, y con un origen sin CRS la reproyección falla o, peor,
-    #: coloca la obra donde no está. Por eso, si el origen no lleva su CRS dentro (SHP, DXF, DGN) y
-    #: nadie lo declaró, la conversión se detiene (regla 3), igual que cuando el trabajo pide
-    #: reproyectar (`apps/jobs/exigencias.py`).
+    #: coloca la obra donde no está. Por eso, sin CRS leído del archivo ni declarado por una
+    #: persona,
+    #: la conversión se detiene (regla 3), igual que cuando el trabajo pide reproyectar
+    #: (`apps/jobs/exigencias.py`).
     reproyecta_siempre: bool = False
+    #: El EPSG en que escribe siempre cuando `reproyecta_siempre` (PMTiles: 3857). No es `crs_fijo`,
+    #: que es el que **impone la norma al leer** (KML) y por el que se infiere un origen.
+    crs_de_salida: str = ""
     #: Extensiones que viajan al lado y sin las cuales se pierde informacion.
     acompanantes: frozenset[str] = field(default_factory=frozenset)
     nota: str = ""
@@ -405,6 +409,7 @@ FORMATOS: dict[str, Formato] = {
         nombre="PMTiles",
         extensiones=frozenset({".pmtiles"}),
         firmas=(b"PMTiles",),
+        crs_de_salida="3857",
         reproyecta_siempre=True,
         nota=(
             "Teselas vectoriales en Web Mercator (EPSG:3857) para un visor web, sin servidor. Es "
