@@ -5,6 +5,21 @@ Sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
+### Cambiado - cuatro fronteras ordenadas, sin cambiar URL ni resultados
+
+- **`apps/jobs/rutas.py`**: `ruta_de_salida` (antes `_ruta_de_salida` en `apps/dashboard/views.py`) vive en
+  `apps.jobs`; la API y la pantalla la importan de ahí y `apps.jobs` ya no importa `apps.dashboard` (lo fija
+  `apps/jobs/test_rutas.py`). Las funciones parecidas de `apps/presets/aplicar.py` y
+  `apps/documents/views/_comun.py` son otra lógica (nombre dado, no perfil) y no se tocaron.
+- **`apps/jobs/vuelo_json.py`**: un solo lector del `vuelo.json`, con el tope de 64 MiB y las validaciones del
+  visor, para `apps/visor` y `apps/vuelos`. Está en `apps/jobs` y no en `apps/vuelos` porque el visor no
+  importa `apps.vuelos` (lo vigila `apps/jobs/test_vuelo_json.py`). La pantalla de vuelos responde 404 y no
+  500 con un zip roto o un `vuelo.json` sin `fotos`; el visor conserva sus motivos.
+- **`origenes_pedidos` y `origen_del_formulario`** (de `apps/documents/views/_comun.py`) son públicos y
+  `apps/vuelos/test_independencia.py` rechaza importar nombres con guion bajo de documentos.
+- **`docs/ARCHITECTURE.md`** lista los motores reales de ráster, nubes y vectorial; se quitó la frase de la
+  prueba que no existía.
+
 ### Añadido - frontera de documentos vigilada (F21.2)
 
 - **pps/core/test_frontera_documentos.py**: por análisis de `ast`, ninguna de las nueve apps geoespaciales importa `apps.documents` (salvo las cuatro entradas declaradas de vuelos), y las rutas `documents:` y plantillas `documents/` que cruzan quedan declaradas. Falla ante un intruso (módulo sintético en carpeta temporal) y cuando una excepción ya no hace falta.

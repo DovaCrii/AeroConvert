@@ -68,11 +68,18 @@ apps/{raster,pointcloud,vector,mesh}       los motores de cada familia
 `apps/formats` no importa Django y no sabe nada de motores: es dominio puro, igual que
 `packages/bim-core` en AeroBim. Se puede usar desde un script sin levantar nada.
 
-`apps/pointcloud`, `apps/vector` y `apps/mesh` están **vacías a propósito** desde la fase 0
-— solo `apps.py` y un `motores.py` que registra cero motores. Así la fase que las llene no
-toca `INSTALLED_APPS`, y existe desde el primer día una prueba de que el registro tolera una
-familia sin motores. Un registro que revienta con una lista vacía se descubre el día que se
-añade la familia, con prisa.
+Cada familia registra sus motores desde su `motores.py` (`registrar_todos()`, llamado por el
+`ready()` de su `AppConfig`):
+
+| App | Motores |
+| --- | --- |
+| `apps/raster` | `MotorGdalRaster`, `MotorCurvasDeNivel`, `MotorEcw`, `MotorLecturaPropietaria` |
+| `apps/pointcloud` | `MotorPdalNubes`, `MotorPdalE57`, `MotorReCap` |
+| `apps/vector` | `MotorPuntosTopograficos`, `MotorLandXml`, `MotorDesdeLandXml`, `MotorCadPorOda`, `MotorOgrVector` |
+| `apps/mesh` | ninguno todavía: solo `apps.py` y un `motores.py` cuyo `registrar_todos()` no registra nada, para que la fase que la llene no toque `INSTALLED_APPS` |
+
+No hay hoy una prueba propia de que el registro tolera una familia sin motores; `mesh` es el
+único caso real y lo ejerce solo al arrancar.
 
 ## El registro es explícito
 

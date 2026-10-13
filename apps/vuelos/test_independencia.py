@@ -95,7 +95,7 @@ def test_solo_importa_de_documents_lo_compartido(ruta):
 
 
 def _nombres_importados_de_documents(ruta: Path) -> list[tuple[int, str, str]]:
-    """`(línea, módulo, nombre)` de cada `from apps.documents... import nombre` (también relativo)."""
+    """`(línea, módulo, nombre)` de cada `from apps.documents... import nombre`."""
     paquete = ["apps", "vuelos", *ruta.relative_to(RAIZ).parent.parts]
     return _nombres_de(ruta.read_text(encoding="utf-8"), paquete)
 
