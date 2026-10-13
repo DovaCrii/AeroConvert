@@ -16,7 +16,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _mirar_pdf, _origen_del_formulario, _ppp
+from ._comun import _mirar_pdf, _ppp, origen_del_formulario
 
 
 @login_required
@@ -51,7 +51,7 @@ def comprimir(request):
         return render(request, "documents/comprimir.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/comprimir.html", contexto)

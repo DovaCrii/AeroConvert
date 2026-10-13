@@ -15,7 +15,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -41,7 +41,7 @@ def catalogo_a_excel(request):
         return render(request, "documents/catalogo_a_excel.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         # Se abre aquí antes de encolar: un archivo que no es un catálogo se dice con el
         # formulario delante, no en una ficha roja. Las tablas salen en el recibo.
         catalogos_mod.esquema(origen.ruta)
@@ -76,8 +76,8 @@ def excel_a_catalogo(request):
     from apps.jobs.models import EntradaDeTrabajo
 
     try:
-        hoja = _origen_del_formulario(request)
-        plantilla = _origen_del_formulario(request, campo="plantilla", archivo="plantilla_subida")
+        hoja = origen_del_formulario(request)
+        plantilla = origen_del_formulario(request, campo="plantilla", archivo="plantilla_subida")
         # La plantilla se abre aquí: si no es un catálogo, se dice antes de encolar.
         catalogos_mod.esquema(plantilla.ruta)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:

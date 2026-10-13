@@ -27,7 +27,7 @@ from .. import imagenes_lote as lote_mod
 from .. import motor as motor_mod
 from .. import ocr as ocr_mod
 from ..composicion import ComposicionInvalida
-from ._comun import _origenes_pedidos
+from ._comun import origenes_pedidos
 
 #: Los nombres de las esquinas, en el orden en que se marcan.
 ESQUINAS = (
@@ -182,7 +182,7 @@ def escanear_vista(request):
         texto = "\n".join(filter(None, [texto.strip(), *(s.token for s in nuevas)]))
 
     try:
-        origenes = _origenes_pedidos(texto, request.user)
+        origenes = origenes_pedidos(texto, request.user)
     except modo_mod.RutaNoPermitida as fallo:
         contexto["rutas_texto"] = texto
         messages.error(request, str(fallo))

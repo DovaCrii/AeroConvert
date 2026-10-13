@@ -15,7 +15,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -51,7 +51,7 @@ def office_vista(request):
     contexto["ajustar_ancho"] = request.POST.get("ajustar_ancho") == "si"
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except modo_mod.RutaNoPermitida as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/office.html", contexto)
@@ -106,7 +106,7 @@ def a_word_vista(request):
         return render(request, "documents/a_word.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         ruta = origen.ruta
         que_trae = office_mod.mirar_pdf(ruta)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:

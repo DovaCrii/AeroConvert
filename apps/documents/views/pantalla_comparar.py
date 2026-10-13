@@ -10,7 +10,7 @@ from apps.core import modo as modo_mod
 from apps.formats import pdf as lectura_pdf
 
 from .. import cola as cola_mod
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -32,8 +32,8 @@ def comparar_vista(request):
         return render(request, "documents/comparar.html", contexto)
 
     try:
-        antes = _origen_del_formulario(request)
-        despues = _origen_del_formulario(request, campo="despues", archivo="despues_subida")
+        antes = origen_del_formulario(request)
+        despues = origen_del_formulario(request, campo="despues", archivo="despues_subida")
         for origen in (antes, despues):
             cabecera = lectura_pdf.leer_cabecera(origen.ruta)
             if cabecera.cifrado:

@@ -20,7 +20,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _mirar_pdf, _origenes_pedidos
+from ._comun import _mirar_pdf, origenes_pedidos
 
 
 @login_required
@@ -52,7 +52,7 @@ def imagenes_vista(request):
         texto = "\n".join(filter(None, [texto.strip(), *(s.token for s in nuevas)]))
 
     try:
-        origenes = _origenes_pedidos(texto, request.user)
+        origenes = origenes_pedidos(texto, request.user)
     except modo_mod.RutaNoPermitida as fallo:
         contexto["rutas_texto"] = texto
         messages.error(request, str(fallo))

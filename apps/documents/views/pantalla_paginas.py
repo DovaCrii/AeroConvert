@@ -19,7 +19,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _entero, _mirar_pdf, _origen_del_formulario
+from ._comun import _entero, _mirar_pdf, origen_del_formulario
 
 
 @login_required
@@ -137,7 +137,7 @@ def firma_visible_vista(request):
         return render(request, "documents/firma_visible.html", contexto)
 
     try:
-        firma = _origen_del_formulario(request, campo="firma", archivo="firma_subida")
+        firma = origen_del_formulario(request, campo="firma", archivo="firma_subida")
         leyenda = contexto["leyenda"]
         if contexto["con_fecha"]:
             hoy = timezone.localdate().strftime("%d-%m-%Y")

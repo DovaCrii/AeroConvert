@@ -28,7 +28,7 @@ from django.views.decorators.http import require_GET
 from apps.core import modo as modo_mod
 from apps.documents import cola as cola_mod
 from apps.documents.composicion import ComposicionInvalida
-from apps.documents.views._comun import _origen_del_formulario
+from apps.documents.views._comun import origen_del_formulario
 from apps.jobs import vuelo_json
 from apps.vuelos import ficha_foto, vuelo_ppk, vuelo_proceso, vuelo_sync, vuelo_trimble
 
@@ -236,7 +236,7 @@ def _revisar_el_ppk(request, contexto: dict) -> dict:
     origenes = {}
     for campo, subida in _RINEX:
         if _hay(request, campo, subida):
-            origenes[campo] = _origen_del_formulario(request, campo=campo, archivo=subida)
+            origenes[campo] = origen_del_formulario(request, campo=campo, archivo=subida)
     for campo, patron, que in (
         ("rover_obs", _OBSERVACION, "un RINEX de observación"),
         ("base_obs", _OBSERVACION, "un RINEX de observación"),
@@ -307,11 +307,11 @@ def vuelo_dron_vista(request):
         trayectoria = (
             None
             if con_rtklib or con_fotos
-            else _origen_del_formulario(request, campo="trayectoria", archivo="trayectoria_subida")
+            else origen_del_formulario(request, campo="trayectoria", archivo="trayectoria_subida")
         )
-        disparos = _origen_del_formulario(request, campo="disparos", archivo="disparos_subida")
+        disparos = origen_del_formulario(request, campo="disparos", archivo="disparos_subida")
         referencia = (
-            _origen_del_formulario(request, campo="referencia", archivo="referencia_subida")
+            origen_del_formulario(request, campo="referencia", archivo="referencia_subida")
             if not con_fotos and _hay(request, "referencia", "referencia_subida")
             else None
         )

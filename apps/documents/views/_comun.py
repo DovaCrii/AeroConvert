@@ -47,7 +47,7 @@ class Fila:
     girada: bool
 
 
-def _origenes_pedidos(texto: str, usuario) -> list:
+def origenes_pedidos(texto: str, usuario) -> list:
     """Un origen por línea: una ruta del disco **o** un archivo subido.
 
     Los dos conviven en el mismo campo de texto, y cuál es cuál lo dice el prefijo — nunca se
@@ -59,7 +59,7 @@ def _origenes_pedidos(texto: str, usuario) -> list:
     return entrada_mod.resolver_varios(texto, usuario=usuario, maximo=MAXIMO_ARCHIVOS)
 
 
-def _origen_del_formulario(request, campo: str = "ruta", archivo: str = "archivo"):
+def origen_del_formulario(request, campo: str = "ruta", archivo: str = "archivo"):
     """De dónde parte la pantalla: el archivo subido si lo hay, y si no lo que venga escrito.
 
     ## Por qué existe
@@ -323,7 +323,7 @@ def _mirar_pdf(request):
     lo que hay que resolver puede venir en `request.FILES` y no en el POST.
     """
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         ruta = origen.ruta
     except modo_mod.RutaNoPermitida as fallo:
         return None, None, str(fallo)

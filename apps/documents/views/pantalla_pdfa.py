@@ -11,7 +11,7 @@ from apps.core import modo as modo_mod
 from .. import cola as cola_mod
 from .. import pdfa as pdfa_mod
 from ..composicion import ComposicionInvalida
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -31,7 +31,7 @@ def pdf_a_vista(request):
     if request.method != "POST" or not ghostscript:
         return render(request, "documents/pdf_a.html", contexto)
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/pdf_a.html", contexto)

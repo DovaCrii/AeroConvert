@@ -12,7 +12,7 @@ from apps.core import subidas as subidas_mod
 
 from .. import cola as cola_mod
 from .. import imagenes_lote as lote_mod
-from ._comun import _origenes_pedidos
+from ._comun import origenes_pedidos
 
 
 def _entero(texto, por_omision: int) -> int:
@@ -64,7 +64,7 @@ def imagenes_lote_vista(request):
         texto = "\n".join(filter(None, [texto.strip(), *(s.token for s in nuevas)]))
 
     try:
-        origenes = _origenes_pedidos(texto, request.user)
+        origenes = origenes_pedidos(texto, request.user)
     except modo_mod.RutaNoPermitida as fallo:
         contexto["rutas_texto"] = texto
         messages.error(request, str(fallo))

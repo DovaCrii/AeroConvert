@@ -47,11 +47,11 @@ from ._comun import (  # noqa: F401
     _filas,
     _indice,
     _mirar_pdf,
-    _origen_del_formulario,
-    _origenes_pedidos,
     _ppp,
     _ruta_de_salida_de,
     estado_de_herramientas,
+    origen_del_formulario,
+    origenes_pedidos,
 )
 from .pantalla_catalogos import (  # noqa: F401
     catalogo_a_excel,

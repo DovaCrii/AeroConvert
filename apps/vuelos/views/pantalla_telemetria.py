@@ -11,7 +11,7 @@ from django.shortcuts import render
 from apps.core import modo as modo_mod
 from apps.documents import cola as cola_mod
 from apps.documents.composicion import ComposicionInvalida
-from apps.documents.views._comun import _origen_del_formulario
+from apps.documents.views._comun import origen_del_formulario
 from apps.vuelos import telemetria as telemetria_mod
 
 
@@ -55,7 +55,7 @@ def telemetria_vista(request):
     contexto["desfase"] = (request.POST.get("desfase") or "").strip()
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         desfase = _desfase(contexto["desfase"])
         if contexto["formato"] not in telemetria_mod.FORMATOS:
             raise ComposicionInvalida(f"«{contexto['formato']}» no es un formato de los que hay.")

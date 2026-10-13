@@ -16,7 +16,7 @@ from apps.core import modo as modo_mod
 from .. import cola as cola_mod
 from .. import html_a_pdf as html_a_pdf_mod
 from ..composicion import ComposicionInvalida
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -39,7 +39,7 @@ def reparar_vista(request):
         return render(request, "documents/reparar.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/reparar.html", contexto)
@@ -66,7 +66,7 @@ def html_a_pdf_vista(request):
         return render(request, "documents/html_a_pdf.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/html_a_pdf.html", contexto)

@@ -12,7 +12,7 @@ from apps.core import entrada as entrada_mod
 from apps.core import modo as modo_mod
 from apps.documents import cola as cola_mod
 from apps.documents.composicion import ComposicionInvalida
-from apps.documents.views._comun import _origen_del_formulario
+from apps.documents.views._comun import origen_del_formulario
 from apps.vuelos import video as video_mod
 
 
@@ -60,7 +60,7 @@ def video_vista(request):
         return render(request, "vuelos/video.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         if Path(origen.nombre).suffix.lower() not in video_mod.EXTENSIONES:
             raise ComposicionInvalida(f"{origen.nombre} no es un video (MP4, MOV, MKV o AVI).")
         operacion = contexto["operacion"]
@@ -82,7 +82,7 @@ def video_vista(request):
                 opciones["cada_s"] = cada_s
             srt = None
             if request.FILES.get("srt_subida"):
-                srt = _origen_del_formulario(request, campo="srt", archivo="srt_subida")
+                srt = origen_del_formulario(request, campo="srt", archivo="srt_subida")
                 if Path(srt.nombre).suffix.lower() != ".srt":
                     raise ComposicionInvalida(f"{srt.nombre} no es un .SRT.")
             else:

@@ -44,7 +44,7 @@ cuál. Esta skill es el orden en que conviene hacerlo y las trampas que ya costa
 7. **`apps/jobs/motivos.py`**: el desenlace o motivo nuevo (código en kebab-case). Un test cierra el
    catálogo.
 8. **La pantalla** `views/pantalla_<x>.py` + su reexportación en `views/__init__.py`.
-   - Dos pasos (mirar, hacer) con `_mirar_pdf`; una sola entrada con `_origen_del_formulario`.
+   - Dos pasos (mirar, hacer) con `_mirar_pdf`; una sola entrada con `origen_del_formulario`.
    - **Lo que lleva datos sensibles va por `secretos`**, nunca por `options`.
 9. **La plantilla** `templates/documents/<x>.html` con `{% include "documents/_origen.html" %}`.
    Todo campo de archivo lleva `data-tope-mb`, y debe haber un `data-avance-subida`

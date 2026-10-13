@@ -17,7 +17,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 #: Lo que `Hacer un libro EPUB` acepta: lo que ya se sabe pasar a Markdown, y el Markdown mismo.
 #: El EPUB no está: de un EPUB a otro no hay nada que hacer.
@@ -60,7 +60,7 @@ def a_markdown(request):
         return render(request, "documents/a_markdown.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/a_markdown.html", contexto)
@@ -96,7 +96,7 @@ def de_markdown(request):
         return render(request, "documents/de_markdown.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/de_markdown.html", contexto)
@@ -131,7 +131,7 @@ def a_epub(request):
         return render(request, "documents/a_epub.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/a_epub.html", contexto)

@@ -18,7 +18,7 @@ from ..composicion import ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -42,7 +42,7 @@ def dividir_vista(request):
         return render(request, "documents/dividir.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
     except modo_mod.RutaNoPermitida as fallo:
         messages.error(request, str(fallo))
         return render(request, "documents/dividir.html", contexto)

@@ -30,7 +30,7 @@ from ..composicion import GIROS, ComposicionInvalida
 # **Reexportado**: el índice, las pruebas y `acciones.py` lo leen de aquí desde siempre. Los
 # datos viven en `herramientas.py` para que el modelo y el proceso hijo puedan leerlos sin
 # importar las vistas.
-from ._comun import _contexto, _origenes_pedidos
+from ._comun import _contexto, origenes_pedidos
 
 #: Las acciones de la receta que cambian una fila. Cada una es una función de `receta.py`.
 ACCIONES_DE_FILA = ("subir", "bajar", "quitar", "girar", "duplicar")
@@ -138,7 +138,7 @@ def _componer(request, modo: Modo):
         texto = "\n".join(filter(None, [texto.strip(), *(s.token for s in nuevas)]))
 
     try:
-        origenes = _origenes_pedidos(texto, request.user)
+        origenes = origenes_pedidos(texto, request.user)
     except modo_mod.RutaNoPermitida as fallo:
         messages.error(request, str(fallo))
         return redirect(modo.pantalla)

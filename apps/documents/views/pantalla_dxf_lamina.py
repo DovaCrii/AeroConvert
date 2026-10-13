@@ -13,7 +13,7 @@ from apps.core import modo as modo_mod
 from .. import cola as cola_mod
 from .. import dxf_lamina as lamina_mod
 from ..composicion import ComposicionInvalida
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 
 @login_required
@@ -38,7 +38,7 @@ def dxf_lamina_vista(request):
     contexto["formato"] = request.POST.get("formato") or "pdf"
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         if contexto["papel"] not in lamina_mod.PAPELES_MM:
             raise ComposicionInvalida("Ese papel no es de los que se ofrecen.")
         if contexto["formato"] not in lamina_mod.FORMATOS:

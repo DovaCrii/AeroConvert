@@ -10,7 +10,7 @@ from django.shortcuts import render
 from apps.core import modo as modo_mod
 from apps.core import subidas as subidas_mod
 from apps.documents import cola as cola_mod
-from apps.documents.views._comun import _origenes_pedidos
+from apps.documents.views._comun import origenes_pedidos
 from apps.vuelos import fotos_dron as fotos_mod
 
 
@@ -49,7 +49,7 @@ def fotos_dron_vista(request):
         texto = "\n".join(filter(None, [texto.strip(), *(s.token for s in nuevas)]))
 
     try:
-        origenes = _origenes_pedidos(texto, request.user)
+        origenes = origenes_pedidos(texto, request.user)
     except modo_mod.RutaNoPermitida as fallo:
         contexto["rutas_texto"] = texto
         messages.error(request, str(fallo))

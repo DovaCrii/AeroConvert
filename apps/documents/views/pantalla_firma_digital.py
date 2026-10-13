@@ -21,7 +21,7 @@ from apps.core import modo as modo_mod
 from .. import cola as cola_mod
 from .. import firma_digital as firma_mod
 from ..composicion import ComposicionInvalida
-from ._comun import _origen_del_formulario
+from ._comun import origen_del_formulario
 
 EXTENSIONES_DE_CERTIFICADO = (".p12", ".pfx")
 
@@ -45,7 +45,7 @@ def firmar_vista(request):
     contexto["lugar"] = (request.POST.get("lugar") or "").strip()[:120]
     clave = request.POST.get("clave") or ""
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         certificado = request.FILES.get("certificado")
         if certificado is None:
             raise ComposicionInvalida("Falta el certificado: un archivo .p12 o .pfx.")
@@ -96,7 +96,7 @@ def verificar_firmas_vista(request):
         return render(request, "documents/verificar_firmas.html", contexto)
 
     try:
-        origen = _origen_del_formulario(request)
+        origen = origen_del_formulario(request)
         if Path(origen.nombre).suffix.lower() != ".pdf":
             raise ComposicionInvalida(f"{origen.nombre} no es un PDF.")
     except (modo_mod.RutaNoPermitida, ComposicionInvalida) as fallo:

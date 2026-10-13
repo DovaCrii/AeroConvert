@@ -94,6 +94,47 @@ def test_solo_importa_de_documents_lo_compartido(ruta):
     )
 
 
+def _nombres_importados_de_documents(ruta: Path) -> list[tuple[int, str, str]]:
+    """`(línea, módulo, nombre)` de cada `from apps.documents... import nombre` (también relativo)."""
+    paquete = ["apps", "vuelos", *ruta.relative_to(RAIZ).parent.parts]
+    return _nombres_de(ruta.read_text(encoding="utf-8"), paquete)
+
+
+def _nombres_de(texto: str, paquete: list[str]) -> list[tuple[int, str, str]]:
+    encontrados = []
+    for nodo in ast.walk(ast.parse(texto)):
+        if not isinstance(nodo, ast.ImportFrom):
+            continue
+        if nodo.level:
+            base = paquete[: len(paquete) - nodo.level + 1]
+            modulo = ".".join([*base, *([nodo.module] if nodo.module else [])])
+        else:
+            modulo = nodo.module or ""
+        if modulo == "apps.documents" or modulo.startswith("apps.documents."):
+            encontrados += [(nodo.lineno, modulo, a.name) for a in nodo.names]
+    return encontrados
+
+
+@pytest.mark.parametrize("ruta", _modulos_de_vuelos(), ids=lambda p: str(p.relative_to(RAIZ)))
+def test_lo_que_importa_de_documents_tiene_nombre_publico(ruta):
+    """Lo compartido se llama como lo compartido: un `_nombre` es privado de su módulo."""
+    privados = [
+        (linea, modulo, nombre)
+        for linea, modulo, nombre in _nombres_importados_de_documents(ruta)
+        if nombre.startswith("_")
+    ]
+    assert not privados, (
+        f"{ruta.relative_to(RAIZ)} importa nombres privados de documents: {privados}. "
+        "Hágalos públicos en su módulo de origen."
+    )
+
+
+def test_el_vigilante_de_nombres_ve_un_privado():
+    texto = "from apps.documents.views._comun import _origen_del_formulario, estado\n"
+    vistos = _nombres_de(texto, ["apps", "vuelos", "views"])
+    assert [n for _, _, n in vistos if n.startswith("_")] == ["_origen_del_formulario"]
+
+
 def test_la_lista_blanca_no_se_infla_en_silencio():
     """Cuatro entradas. Añadir una quinta es una decisión, no un descuido."""
     assert len(LISTA_BLANCA) == 4
