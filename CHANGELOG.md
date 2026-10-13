@@ -5,6 +5,14 @@ Sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
+### Añadido — mapa automático MVP (F21.5)
+
+- **Tres planos en PDF vectorial, de A4 a A0**, desde una ortofoto GeoTIFF o COG: **plano ortofoto**, **plano de puntos de control** y **plano de ubicación**. Cada uno lleva marco, grilla de coordenadas **en el sistema del archivo**, norte de cuadrícula, escala gráfica, leyenda, el sistema escrito (nombre y EPSG si el archivo lo declara) y cajetín (cliente, proyecto, fecha y revisión, que aporta la persona). Pantalla en `/mapas/`; el módulo «Mapa» deja de estar apagado (se retira el motivo `modulo-mapa-pendiente`).
+- **App nueva `apps/mapas/`**: GDAL corta la vista **sin reproyectar** (reutiliza `apps/visor/motor.py` y `teselas.fuente_para`) y reportlab compone el PDF. Plantillas en **JSON propio** (`apps/mapas/plantillas/*.json`), no `.rgislayout`. Los tamaños de papel se duplican de `apps/documents/dxf_lamina.py` en vez de importarlo (frontera de documentos, F21.2) y una prueba los mantiene iguales. `mapas` entra en la lista vigilada de `test_frontera_documentos.py`.
+- **Reglas**: el sistema de referencia no se adivina (sin él el plano se detiene con `capa-sin-crs`, y los puntos de control exigen **marcar** que están en el sistema del archivo, casilla sin marcar de antemano); el original no se toca (solo lectura, sin `.aux.xml`, `.parcial` + `os.replace`, `sha256`/`mtime` comprobados en cada camino de fallo); el PDF se **verifica leyéndolo con pypdf** (una página, tamaño del papel y textos obligatorios) antes de entregarlo. Sin GDAL, apagado con motivo y alternativa. Sin red ni teselas de internet.
+- Motivos nuevos: `mapa-sin-puntos`, `mapa-puntos-sin-sistema`, `mapa-puntos-en-grados`, `mapa-puntos-invalidos`, `mapa-parametros-invalidos`.
+- **Oráculo** (`apps/mapas/test_oraculo.py`, 20 pruebas): PDFium lee los textos, el tamaño del papel y la posición de los rótulos; la separación de dos rótulos por la escala escrita da la diferencia de coordenadas (≤ 0,3 %); la barra gráfica mide su total a esa escala (≤ 1 %); la ortofoto dibujada por PDFium cae donde dicen `gdalinfo` y la grilla (≤ 1 mm de papel, A4, A3 y A1); el centro en WGS 84 coincide con `gdaltransform` (≤ 1e-5°). Pendiente: el PDF de una ortofoto real, que revisa la persona en p340.
+
 ### Añadido — navegación por módulos (F21.1)
 
 - **El lateral y la portada se organizan por módulos**: Transformar · Procesar (con «Topografía» dentro) · Ver · Mapa · Lámina · Automatizar, y **«Documentos» como sección aparte, al final** (etapa 1 de la separación, D11). Los `id` de los ocho grupos no cambian (con ellos recuerda el navegador qué quedó abierto): el módulo es una capa nueva en `apps/dashboard/taxonomia.py` (`MODULOS`, `MODULO_DE_GRUPO`).

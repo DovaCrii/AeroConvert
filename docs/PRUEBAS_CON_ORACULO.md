@@ -1071,3 +1071,36 @@ cd /opt/aeroconvert && sudo -u aeroconvert .venv/bin/python -m pytest -q -m orac
 La prueba pide el PDF con reconocimiento sobre esa misma hoja y **PDFium** (otro lector) busca
 «CONTROL» y «7391» en la capa de texto que escribió Tesseract. Anotar aquí la fecha, la versión de
 Tesseract y el idioma usado.
+
+## Corrida del 2026-10-13 — «Mapa automático» contra PDFium, `gdalinfo` y `gdaltransform`; PDF real pendiente en `p340` (F21.5)
+
+**Lo medido aquí** (GDAL 3.12.4 de QGIS 4.0.2, pypdfium2 con PDFium 4.30.0; datos sintéticos): un
+GeoTIFF de 400 × 200 m en EPSG:32719 (esquina noroeste en 345 000, 6 295 100), un tablero de colores.
+Se piden los tres planos y **PDFium**, no reportlab, lee el resultado:
+
+| Qué | Cómo se mide | Resultado |
+| --- | --- | --- |
+| Textos (título, escala, sistema, EPSG, cajetín) | `get_text_range()` de PDFium | todos presentes |
+| Tamaño del papel (A4 a A0) | `PdfPage.get_size()` contra ISO 216 | ≤ 0,5 mm |
+| Escala | separación en mm de los rótulos extremos de la grilla (leída del PDF) × escala escrita = diferencia de coordenadas de esos rótulos | ≤ 0,3 % en este, ≤ 0,5 % en norte (A4, A3, A1) |
+| Barra gráfica | largo de sus rectángulos (objetos del PDF) a la escala escrita = total escrito | ≤ 1 % |
+| La imagen contra la grilla | PDFium dibuja la página; el borde de los píxeles de color contra las esquinas de `gdalinfo -json` (`cornerCoordinates`), situadas con los rótulos como ancla | ≤ 1 mm de papel (A4, A3, A1) |
+| Los puntos de control | el nombre de cada punto, medido en el PDF, contra su coordenada interpolada de los rótulos | ≤ 1 mm en x, ≤ 1,5 mm en y |
+| Centro en WGS 84 | `gdaltransform` de EPSG:32719 a CRS:84 | ≤ 1e-5° |
+| Sin sistema de referencia | el plano se detiene con `capa-sin-crs`; `sha256` y `mtime` iguales | sí |
+
+Se corren con `uv run pytest -m oraculo apps/mapas` (20 pruebas, ~25 s). `python -m osgeo_utils.gdalcompare`
+no está en esta máquina y no hace falta: lo que se compara no es un ráster sino un PDF.
+
+**Pendiente en `p340`, a cargo de la persona** (no se puede aquí: es un archivo real de la oficina):
+
+1. En `/mapas/` elegir una ortofoto real de la carpeta compartida y hacer los tres planos en A3 y en A1,
+   con un cliente y un proyecto de verdad en el cajetín.
+2. Abrir el PDF en el visor de la oficina (Acrobat o el que usen) e imprimir o ver en pantalla a escala:
+   que los rótulos de la grilla se lean, que el norte y la barra queden dentro de su columna y que el
+   cajetín no se corte.
+3. Con dos puntos de coordenada conocida (de la libreta), comprobar sobre el PDF a mano que cada triángulo
+   cae donde debe: medir con la regla del visor la distancia entre dos rótulos de grilla y compararla con la
+   barra gráfica.
+4. Anotar aquí la fecha, el tamaño de la ortofoto, el papel usado y lo que no cuadre. Si la ortofoto es
+   muy grande y no trae pirámide de vistas previas, el corte puede tardar: se registra cuánto.
