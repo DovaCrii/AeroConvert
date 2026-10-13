@@ -121,6 +121,18 @@ MOTIVOS: dict[str, Motivo] = dict(
             "crs-en-grados",
             "El destino necesita metros y el origen está en grados. Hay que reproyectar.",
         ),
+        _m(
+            "crs-distintos",
+            "Las imágenes del mosaico no están todas en el mismo sistema de referencia.",
+            "Reproyecte cada una al mismo sistema antes de unirlas: unir sin hacerlo las deja "
+            "fuera de lugar.",
+        ),
+        _m(
+            "recorte-vacio",
+            "El polígono de recorte no toca el archivo: saldría una salida sin datos.",
+            "Compruebe que el polígono y el archivo estén en el mismo lugar y que el sistema de "
+            "referencia declarado del polígono sea el que es.",
+        ),
         # --- Entrada y salida ----------------------------------------------
         _m("origen-no-legible", "No se pudo leer el archivo de origen."),
         _m("origen-bloqueado", "El archivo de origen esta abierto en otro programa."),
@@ -370,6 +382,22 @@ MOTIVOS: dict[str, Motivo] = dict(
             "ia-limite",
             "Ya hizo las consultas que se permiten por minuto o por día.",
             "Espere un minuto. Mientras tanto Tino sigue contestando lo que esta máquina sabe.",
+        ),
+        # --- Módulos de producto que aún no existen (F21.1) -----------------
+        _m(
+            "modulo-mapa-pendiente",
+            "El módulo Mapa (capas y simbología) aún no está construido.",
+            "Mientras tanto, mire el archivo en Ver, o entregue la capa a QGIS desde Transformar.",
+        ),
+        _m(
+            "modulo-lamina-pendiente",
+            "El módulo Lámina (láminas técnicas de mapa) aún no está construido.",
+            "Mientras tanto, exporte la capa y componga la lámina en QGIS.",
+        ),
+        _m(
+            "modulo-automatizar-pendiente",
+            "El módulo Automatizar (flujos repetidos sobre muchos archivos) aún no existe.",
+            "Mientras tanto, repita la conversión desde Transformar con un preajuste guardado.",
         ),
         _m(
             "ia-no-disponible",
