@@ -343,10 +343,35 @@ MOTIVOS: dict[str, Motivo] = dict(
             "Espere un minuto. Mientras tanto Tino sigue contestando lo que esta máquina sabe.",
         ),
         # --- Módulos de producto que aún no existen (F21.1) -----------------
+        # --- Mapa automático (F21.5): los planos en PDF ---------------------
         _m(
-            "modulo-mapa-pendiente",
-            "El módulo Mapa (capas y simbología) aún no está construido.",
-            "Mientras tanto, mire el archivo en Ver, o entregue la capa a QGIS desde Transformar.",
+            "mapa-sin-puntos",
+            "El plano de puntos de control necesita al menos un punto, y no se entregó ninguno.",
+            "Pegue la lista, una línea por punto: «nombre; este; norte». "
+            "O elija el plano ortofoto.",
+        ),
+        _m(
+            "mapa-puntos-sin-sistema",
+            "No se dijo en qué sistema están los puntos. Se pintan en el sistema del archivo y el "
+            "de ellos no se adivina.",
+            "Marque que están en el mismo sistema que la ortofoto. Si están en otro, conviértalos "
+            "antes con su planilla.",
+        ),
+        _m(
+            "mapa-puntos-en-grados",
+            "El archivo está en grados y los puntos de control se dibujan en metros.",
+            "Convierta la ortofoto a un sistema proyectado (por ejemplo UTM) en Transformar y "
+            "vuelva a pedir el plano.",
+        ),
+        _m(
+            "mapa-puntos-invalidos",
+            "La lista de puntos de control tiene una línea que no se entiende.",
+            "Cada línea es «nombre; este; norte» y, si quiere, «; cota».",
+        ),
+        _m(
+            "mapa-parametros-invalidos",
+            "El plano pedido no es válido: el papel, la escala o el plano elegido no existe.",
+            "Elija uno de los que ofrece la pantalla.",
         ),
         _m(
             "modulo-lamina-pendiente",
