@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Planos de una ortofoto · AeroConvert{% endblock %}
+
+{% block contenido %}
+
+{% comment %}
+  **Mapa automático (F21.5).** De una ortofoto a un PDF de plano (A4 a A0): ortofoto, puntos de
+  control o ubicación, con marco, grilla en el sistema del archivo, norte, escala gráfica, leyenda,
+  el sistema escrito y cajetín. Sin mapa base de internet (D5): todo sale del propio archivo.
+
+  Los estados, y los cuatro dicen por qué y qué hacer (regla 4):
+    1. GDAL no está: apagado, con su motivo y su alternativa.
+    2. Ruta no permitida, archivo que no se abre o que no es un GeoTIFF: el motivo.
+    3. El archivo no trae sistema de referencia (regla 3): **el plano se detiene**. No hay valor
+       por omisión ni «el más probable».
+    4. Se elige el plano y se descarga el PDF.
+{% endcomment %}
+
+{% if gdal and not gdal.disponible %}
+  <div class="tarjeta" role="alert" data-motivo="{{ gdal.codigo_motivo }}">
+    <div class="eyebrow">Ahora mismo no se puede</div>
+    <h2 class="av-fs-md">{{ gdal.mensaje }}</h2>
+    <p class="tenue av-mt-2 av-mb-0"><strong>Alternativa.</strong> {{ gdal.sugerencia }}</p>
+  </div>
+
+{% elif capa and capa.dibujable %}
+  {% if error %}
+    <p class="mensaje mensaje-error" role="alert" data-motivo="{{ codigo_error }}">
+      <svg class="mensaje-icono" aria-hidden="true"><use href="{% static 'img/icons.svg' %}#icon-veredicto-no"></use></svg>
+      <span><span class="visually-hidden">Error: </span><strong>El plano no salió.</strong> {{ error }}{% if sugerencia %} {{ sugerencia }}{% endif %}</span>
+    </p>
+  {% endif %}
+
+  <form method="post" action="{% url 'mapas:plano' %}" id="forma-plano">
+    {% csrf_token %}
+    <input type="hidden" name="ruta" value="{{ token }}">
+
+    <div class="tarjeta tarjeta-acento">
+      <div class="cabecera-tarjeta">
+        <div>
+          <div class="eyebrow">El archivo</div>
+          <h2 class="av-fs-md">{{ nombre_origen }}</h2>
+          <p class="tenue av-mt-1 av-mb-0 av-fs-sm">
+            {{ capa.ancho_px }} × {{ capa.alto_px }} px ·
+            <strong>{{ capa.sistema }}</strong>{% if capa.epsg %} <span class="cifra">EPSG:{{ capa.epsg }}</span>{% else %} · el archivo no declara un código EPSG{% endif %}
+          </p>
+        </div>
+        <button type="submit" class="boton">Hacer el plano (PDF)</button>
+      </div>
+
+      <fieldset class="av-mt-4">
+        <legend class="eyebrow">Qué plano</legend>
+        {% for p in plantillas %}
+          <label class="opcion">
+            <input type="radio" name="plantilla" value="{{ p.id }}"
+                   {% if valores.plantilla == p.id or not valores and forloop.first %}checked{% endif %}>
+            <span>
+              <strong>{{ p.titulo }}</strong>
+              <span class="tenue d-block av-fs-sm">{{ p.descripcion }}</span>
+            </span>
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <div class="rejilla-dos av-mt-4 av-mb-0 av-mw-26">
+        <div>
+          <label class="eyebrow d-block" for="id_papel">Papel</label>
+          <select name="papel" id="id_papel" class="form-control">
+            {% for clave, etiqueta in papeles %}
+              <option value="{{ clave }}" {% if valores.papel == clave or not valores and clave == "a3" %}selected{% endif %}>{{ etiqueta }}</option>
+            {% endfor %}
+          </select>
+          <p class="tenue av-mt-1 av-mb-0 av-fs-sm">Siempre apaisado.</p>
+        </div>
+        <div>
+          <label class="eyebrow d-block" for="id_escala">Escala (opcional)</label>
+          <input type="text" name="escala" id="id_escala" class="form-control" inputmode="numeric"
+                 placeholder="1000" value="{{ valores.escala }}" maxlength="12">
+          <p class="tenue av-mt-1 av-mb-0 av-fs-sm">Vacía: la mayor escala normal en que cabe la imagen entera.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="eyebrow">Cajetín</div>
+      <p class="tenue av-fs-sm av-mb-3">Lo escribe usted; lo que deje vacío sale con una raya.</p>
+      <div class="rejilla-dos av-mw-26">
+        <div>
+          <label class="eyebrow d-block" for="id_cliente">Cliente</label>
+          <input type="text" name="cliente" id="id_cliente" class="form-control" maxlength="80" value="{{ valores.cliente }}">
+        </div>
+        <div>
+          <label class="eyebrow d-block" for="id_proyecto">Proyecto</label>
+          <input type="text" name="proyecto" id="id_proyecto" class="form-control" maxlength="80" value="{{ valores.proyecto }}">
+        </div>
+        <div>
+          <label class="eyebrow d-block" for="id_fecha">Fecha</label>
+          <input type="text" name="fecha" id="id_fecha" class="form-control" maxlength="80" value="{{ valores.fecha }}">
+        </div>
+        <div>
+          <label class="eyebrow d-block" for="id_revision">Revisión</label>
+          <input type="text" name="revision" id="id_revision" class="form-control" maxlength="80" value="{{ valores.revision }}">
+        </div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="eyebrow">Puntos de control (solo para ese plano)</div>
+      <label class="d-block av-fs-sm av-mb-1" for="id_puntos">Una línea por punto: nombre; este; norte; cota (la cota es opcional)</label>
+      <textarea name="puntos" id="id_puntos" class="form-control" rows="5" spellcheck="false"
+                placeholder="PC-01; 345120.500; 6295030.250; 521.3">{{ valores.puntos }}</textarea>
+      <label class="opcion av-mt-3">
+        <input type="checkbox" name="puntos_en_el_sistema_del_archivo" value="1"
+               {% if valores.confirma %}checked{% endif %}>
+        <span>
+          <strong>Estos puntos están en el mismo sistema que la ortofoto</strong>
+          ({{ capa.sistema }}).
+          <span class="tenue d-block av-fs-sm">Se pintan en ese sistema; el de los puntos no se adivina.</span>
+        </span>
+      </label>
+    </div>
+  </form>
+
+{% elif error %}
+  <div class="tarjeta" role="alert" data-motivo="{{ codigo_error }}">
+    <div class="eyebrow">No se pudo hacer el plano</div>
+    <h2 class="av-fs-md">{{ error }}</h2>
+    {% if sugerencia %}<p class="tenue av-mt-2 av-mb-3"><strong>Alternativa.</strong> {{ sugerencia }}</p>{% endif %}
+    <a class="boton" href="{% url 'mapas:inicio' %}">Elegir otro archivo</a>
+  </div>
+
+{% else %}
+  <form method="get" action="{% url 'mapas:inicio' %}" id="forma-mapa">
+    <input type="hidden" name="ruta" value="">
+
+    <div class="tarjeta tarjeta-acento">
+      <div class="eyebrow">La ortofoto</div>
+      <h2 class="origen-titulo av-mt-1 av-mb-3">¿De qué ortofoto quiere el plano?</h2>
+      <p class="tenue av-fs-sm av-mb-3">
+        GeoTIFF o COG con su sistema de referencia. Se lee en solo lectura: el original no se toca.
+        Sin sistema de referencia el plano se detiene: no se adivina.
+      </p>
+
+      <div class="origenes origenes-pdf">
+        <div class="origen">
+          <div class="origen-cabeza">
+            <span class="origen-marca fam-proteger" aria-hidden="true">
+              <svg class="origen-icono"><use href="{% static 'img/icons.svg' %}#icon-carpeta"></use></svg>
+            </span>
+            <div>
+              <h3 class="origen-titulo">De la carpeta compartida</h3>
+              <p class="origen-nota">Lo que ve todo el equipo. Pinche para entrar y elegir.</p>
+            </div>
+          </div>
+          <div class="explorador" data-destino="[name='ruta']" data-enviar="#forma-mapa"
+               hx-get="{% url 'dashboard:explorar' %}?ext=.tif,.tiff"
+               hx-trigger="load"
+               hx-swap="innerHTML">
+            <p class="tenue av-m-0">Abriendo la carpeta…</p>
+          </div>
+        </div>
+
+        <div class="origen">
+          <div class="origen-cabeza">
+            <span class="origen-marca fam-transformar" aria-hidden="true">
+              <svg class="origen-icono"><use href="{% static 'img/icons.svg' %}#icon-historial"></use></svg>
+            </span>
+            <div>
+              <h3 class="origen-titulo">De un trabajo suyo</h3>
+              <p class="origen-nota">La salida de una conversión que ya terminó.</p>
+            </div>
+          </div>
+          {% if propios %}
+            <ul class="listado">
+              {% for p in propios %}
+                <li>
+                  <a class="linea linea-archivo" href="{% url 'mapas:inicio' %}?ruta={{ p.token|urlencode }}">
+                    <svg class="linea-icono" aria-hidden="true"><use href="{% static 'img/icons.svg' %}#icon-archivo"></use></svg>
+                    <span class="linea-nombre">{{ p.nombre }}</span>
+                    <span class="linea-peso cifra">{{ p.fecha|date:"d/m/Y H:i" }}</span>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="tenue av-m-0">Todavía no hay ninguna salida GeoTIFF o COG de un trabajo suyo.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </form>
+{% endif %}
+
+{% endblock %}

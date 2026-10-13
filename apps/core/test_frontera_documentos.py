@@ -44,6 +44,7 @@ APPS_GEO = (
     "vuelos",
     "formats",
     "targets",
+    "mapas",
 )
 
 #: Excepciones de importación, por app: lo único de `apps.documents` que puede importar, y por qué.

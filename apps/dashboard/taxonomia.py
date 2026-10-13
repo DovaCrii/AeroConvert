@@ -156,9 +156,9 @@ MODULOS: tuple[Modulo, ...] = (
     Modulo(
         "mapa",
         "Mapa",
-        "Armar un mapa con capas y simbología.",
+        "Planos en PDF de una ortofoto: ortofoto, puntos de control y ubicación.",
         "icon-mapa",
-        motivo="modulo-mapa-pendiente",
+        enlace="mapas:inicio",
     ),
     Modulo(
         "lamina",
