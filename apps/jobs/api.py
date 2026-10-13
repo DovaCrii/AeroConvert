@@ -78,12 +78,12 @@ class Trabajos(APIView):
     def post(self, request):
         from apps.core import entrada as entrada_mod
         from apps.core import modo as modo_mod
-        from apps.jobs.rutas import ruta_de_salida
         from apps.engines import formulario as formulario_mod
         from apps.engines import registry
         from apps.engines.base import ParDeFormatos
         from apps.formats import catalogo, deteccion
         from apps.formats import crs as crs_mod
+        from apps.jobs.rutas import ruta_de_salida
         from apps.targets import perfiles as perfiles_mod
 
         datos = request.data if isinstance(request.data, dict) else {}
