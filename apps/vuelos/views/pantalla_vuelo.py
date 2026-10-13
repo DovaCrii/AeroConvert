@@ -15,10 +15,8 @@ cada petición. La ficha lee la cabecera del mismo archivo, con las mismas compr
 from __future__ import annotations
 
 import io
-import json
 import math
 import re
-import zipfile
 from pathlib import Path
 
 from django.contrib import messages
@@ -31,6 +29,7 @@ from apps.core import modo as modo_mod
 from apps.documents import cola as cola_mod
 from apps.documents.composicion import ComposicionInvalida
 from apps.documents.views._comun import _origen_del_formulario
+from apps.jobs import vuelo_json
 from apps.vuelos import ficha_foto, vuelo_ppk, vuelo_proceso, vuelo_sync, vuelo_trimble
 
 EXTENSIONES_DE_TRAYECTORIA = (".csv", ".txt")
@@ -424,10 +423,10 @@ def _vuelo_de(request, pk):
 
 
 def _leer_datos(job) -> dict:
+    """El `vuelo.json` por el lector común, con tope y tipos; ilegible es 404."""
     try:
-        with zipfile.ZipFile(job.output_path) as paquete:
-            return json.loads(paquete.read("vuelo.json"))
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as fallo:
+        return vuelo_json.leer_datos(job.output_path)
+    except vuelo_json.VueloIlegible as fallo:
         raise Http404("Este vuelo no trae datos para el visor.") from fallo
 
 

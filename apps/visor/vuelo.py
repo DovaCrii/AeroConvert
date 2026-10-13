@@ -30,29 +30,24 @@ archivo los trae (`nombre`, `lat`, `lon`); hoy el trabajo no los escribe, y la c
 
 from __future__ import annotations
 
-import json
 import math
-import zipfile
 from pathlib import Path
 
 from django.urls import reverse
 
+from apps.jobs import vuelo_json
 from apps.jobs.motivos import MOTIVOS
 
 from . import capas, mercator
 
 HERRAMIENTA = "vuelo_dron"
 
-#: Tope de tamaño del `vuelo.json` que se lee: el de un vuelo de miles de fotos pesa unos MB.
-LIMITE_DEL_JSON_BYTES = 64 * 1024 * 1024
-
 
 class VueloNoEncontrado(Exception):
     """No existe, no es de quien pregunta, o no terminó. Un solo mensaje para los tres."""
 
 
-class VueloIlegible(Exception):
-    """Es suyo y terminó, pero su zip no trae un `vuelo.json` que se pueda leer."""
+VueloIlegible = vuelo_json.VueloIlegible
 
 
 def propio(usuario, pk):
@@ -99,17 +94,8 @@ def nombre_de(job) -> str:
 
 
 def leer_datos(job) -> dict:
-    try:
-        with zipfile.ZipFile(job.output_path) as paquete:
-            info = paquete.getinfo("vuelo.json")
-            if info.file_size > LIMITE_DEL_JSON_BYTES:
-                raise VueloIlegible("vuelo.json demasiado grande")
-            datos = json.loads(paquete.read(info))
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as fallo:
-        raise VueloIlegible(str(fallo)) from fallo
-    if not isinstance(datos, dict) or not isinstance(datos.get("fotos"), list):
-        raise VueloIlegible("vuelo.json sin fotos")
-    return datos
+    """El `vuelo.json` del trabajo, por el lector común (`apps.jobs.vuelo_json`)."""
+    return vuelo_json.leer_datos(job.output_path)
 
 
 def _motivo(codigo: str) -> dict:
