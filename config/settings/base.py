@@ -241,6 +241,7 @@ INSTALLED_APPS = [
     "apps.vuelos",
     "apps.dashboard",
     "apps.visor",
+    "apps.mapas",
     # Tino contesta con lo que las de arriba ya saben, asi que va detras de todas.
     "apps.tino",
 ]

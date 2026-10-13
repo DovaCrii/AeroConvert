@@ -1,0 +1,13 @@
+{
+  "id": "puntos_de_control",
+  "version": 1,
+  "titulo": "Plano de puntos de control",
+  "tipo": "puntos",
+  "descripcion": "La ortofoto con los puntos de control que usted entrega, rotulados y listados.",
+  "papeles": ["a4", "a3", "a2", "a1", "a0"],
+  "margen_mm": 10,
+  "panel_mm": 62,
+  "ampliacion": 1.0,
+  "grilla": {"divisiones": 5},
+  "elementos": ["marco", "grilla", "puntos", "norte", "escala", "leyenda", "crs", "cajetin"]
+}

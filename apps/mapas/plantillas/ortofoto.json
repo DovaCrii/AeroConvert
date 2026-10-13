@@ -1,0 +1,13 @@
+{
+  "id": "ortofoto",
+  "version": 1,
+  "titulo": "Plano ortofoto",
+  "tipo": "ortofoto",
+  "descripcion": "La ortofoto a escala, con su grilla de coordenadas en el sistema del archivo.",
+  "papeles": ["a4", "a3", "a2", "a1", "a0"],
+  "margen_mm": 10,
+  "panel_mm": 62,
+  "ampliacion": 1.0,
+  "grilla": {"divisiones": 5},
+  "elementos": ["marco", "grilla", "norte", "escala", "leyenda", "crs", "cajetin"]
+}

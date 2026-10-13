@@ -1,0 +1,13 @@
+{
+  "id": "ubicacion",
+  "version": 1,
+  "titulo": "Plano de ubicación",
+  "tipo": "ubicacion",
+  "descripcion": "Dónde cae la ortofoto: su contorno sobre una grilla de coordenadas, sin mapa de internet.",
+  "papeles": ["a4", "a3", "a2", "a1", "a0"],
+  "margen_mm": 10,
+  "panel_mm": 62,
+  "ampliacion": 6.0,
+  "grilla": {"divisiones": 5},
+  "elementos": ["marco", "grilla", "contorno", "norte", "escala", "leyenda", "crs", "cajetin"]
+}

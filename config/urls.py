@@ -12,6 +12,7 @@ urlpatterns = [
     path("preajustes/", include("apps.presets.urls")),
     path("documentos/", include("apps.documents.urls")),
     path("mapa/", include("apps.visor.urls")),
+    path("mapas/", include("apps.mapas.urls")),
     path("tino/", include("apps.tino.urls")),
     path("api/v1/", include("apps.engines.api_urls")),
     path("salud/", core_views.salud, name="salud"),
