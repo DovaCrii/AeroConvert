@@ -78,7 +78,7 @@ class Trabajos(APIView):
     def post(self, request):
         from apps.core import entrada as entrada_mod
         from apps.core import modo as modo_mod
-        from apps.dashboard.views import _ruta_de_salida
+        from apps.jobs.rutas import ruta_de_salida
         from apps.engines import formulario as formulario_mod
         from apps.engines import registry
         from apps.engines.base import ParDeFormatos
@@ -178,7 +178,7 @@ class Trabajos(APIView):
             target_format_code=formato,
             target_profile_id=perfil_id,
             options=opciones,
-            output_path=str(_ruta_de_salida(ruta_origen, formato, perfil_id)),
+            output_path=str(ruta_de_salida(ruta_origen, formato, perfil_id)),
         )
         if crs is crs_mod.LOCAL_DECLARADO:
             trabajo.registrar(

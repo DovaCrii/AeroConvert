@@ -36,6 +36,7 @@ from apps.formats import crs_busqueda as crs_busqueda_mod
 from apps.formats import huella as huella_mod
 from apps.jobs import estimacion as estimacion_mod
 from apps.jobs.models import ConversionJob
+from apps.jobs.rutas import ruta_de_salida
 from apps.presets.models import ConversionPreset
 from apps.targets import perfiles as perfiles_mod
 from apps.visor import motor as visor_motor_mod
@@ -754,7 +755,7 @@ def encolar(request):
         target_format_code=formato,
         target_profile_id=perfil_id,
         options=opciones,
-        output_path=str(_ruta_de_salida(ruta_origen, formato, perfil_id)),
+        output_path=str(ruta_de_salida(ruta_origen, formato, perfil_id)),
     )
 
     if crs.es_declarado:
@@ -899,21 +900,3 @@ def _destino_pedido(request, inspeccion):
         raise ValueError(celda.mensaje or "Ningún motor sabe hacer esa conversión.")
 
     return formato, formulario_mod.leer(motor, par, request.POST), "", None
-
-
-def _ruta_de_salida(origen: Path, formato: str, perfil_id: str) -> Path:
-    """Dónde se escribe el resultado.
-
-    En taller, junto al original y con un sufijo que dice para qué es. Se prefiere eso a una
-    carpeta aparte porque quien convierte una ortofoto la quiere al lado de su entregable,
-    no perdida en un directorio de la aplicación.
-    """
-    definicion = catalogo.FORMATOS.get(formato)
-    extension = definicion.extension_para_escribir if definicion else ".out"
-    sufijo = perfil_id or formato
-    if modo_mod.es_taller():
-        return origen.with_name(f"{origen.stem}_{sufijo}{extension}")
-
-    from apps.jobs import retencion
-
-    return retencion.carpeta_de_trabajo() / f"{origen.stem}_{sufijo}{extension}"
