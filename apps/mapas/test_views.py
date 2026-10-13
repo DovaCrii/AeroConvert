@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -9,6 +11,12 @@ from django.urls import reverse
 from apps.engines.base import Disponibilidad
 from apps.visor import motor
 from apps.visor.testing import info_de_gdal
+
+
+def huella(ruta):
+    """Regla 5: contenido y mtime del original, para compararlos tras cada camino."""
+    return hashlib.sha256(ruta.read_bytes()).hexdigest(), ruta.stat().st_mtime_ns
+
 
 pytestmark = pytest.mark.django_db
 
@@ -35,14 +43,18 @@ class TestAcceso403:
     def test_inicio(self, con_sesion, raiz_de_obra, tmp_path, gdal_de_mentira):
         fuera = tmp_path / "secreto.tif"
         fuera.write_bytes(b"II*\x00")
+        antes = huella(fuera)
         r = con_sesion.get(reverse("mapas:inicio"), {"ruta": str(fuera)})
+        assert huella(fuera) == antes
         assert r.status_code == 403
         assert b"ruta-no-permitida" in r.content
 
     def test_plano(self, con_sesion, raiz_de_obra, tmp_path, gdal_de_mentira):
         fuera = tmp_path / "secreto.tif"
         fuera.write_bytes(b"II*\x00")
+        antes = huella(fuera)
         r = con_sesion.post(reverse("mapas:plano"), {**POST, "ruta": str(fuera)})
+        assert huella(fuera) == antes
         assert r.status_code == 403
         assert not r.content.startswith(b"%PDF")
 
@@ -69,7 +81,9 @@ class TestEstados:
             "disponibilidad",
             lambda: Disponibilidad.no("sin-gdal", "No hay GDAL.", sugerencia="Instale QGIS."),
         )
+        antes = huella(tif_de_obra)
         r = con_sesion.get(reverse("mapas:inicio"), {"ruta": str(tif_de_obra)})
+        assert huella(tif_de_obra) == antes
         assert r.status_code == 503
         assert b'data-motivo="sin-gdal"' in r.content and b"Instale QGIS." in r.content
 
@@ -136,7 +150,19 @@ class TestElPdf:
         )
         assert r.status_code == 200
 
+    @pytest.mark.parametrize("escala", ["²", "①", "١٠٠٠", "1e3", "-5"])
+    def test_una_escala_con_cifras_raras_es_422_y_no_500(
+        self, con_sesion, tif_de_obra, gdal_de_mentira, escala
+    ):
+        antes = huella(tif_de_obra)
+        r = con_sesion.post(
+            reverse("mapas:plano"), {**POST, "escala": escala, "ruta": str(tif_de_obra)}
+        )
+        assert r.status_code == 422 and b"mapa-parametros-invalidos" in r.content
+        assert huella(tif_de_obra) == antes
+
     def test_puntos_sin_confirmar_no_dan_plano(self, con_sesion, tif_de_obra, gdal_de_mentira):
+        antes = huella(tif_de_obra)
         r = con_sesion.post(
             reverse("mapas:plano"),
             {
@@ -147,6 +173,7 @@ class TestElPdf:
             },
         )
         assert r.status_code == 422 and b"mapa-puntos-sin-sistema" in r.content
+        assert huella(tif_de_obra) == antes
         # y lo que escribió la persona no se pierde
         assert b"345100" in r.content
 

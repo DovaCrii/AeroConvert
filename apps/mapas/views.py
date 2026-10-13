@@ -132,7 +132,7 @@ def _escala_pedida(texto: str) -> int | None:
     limpio = (texto or "").strip().lower().removeprefix("1:").replace(".", "").replace(" ", "")
     if not limpio:
         return None
-    if not limpio.isdigit():
+    if not (limpio.isascii() and limpio.isdigit()):
         raise servicio.ErrorDeMapa(
             "La escala va como un número, por ejemplo 1000.", "mapa-parametros-invalidos"
         )
