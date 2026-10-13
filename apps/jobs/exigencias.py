@@ -110,7 +110,18 @@ def _exigir_crs(job: ConversionJob, inspeccion) -> None:
         )
         return
 
-    reproyecta = bool(job.target_crs_code)
+    destino = catalogo.FORMATOS.get(job.target_format_code)
+    origen = catalogo.FORMATOS.get(job.source_format_code)
+    # PMTiles reproyecta siempre a Web Mercator, así que equivale a pedir una reproyección **cuando
+    # el origen no trae su sistema dentro** (SHP sin .prj, DXF, DGN): ahí no hay de dónde partir.
+    # Un GeoPackage o un GeoJSON sí lo traen aunque la inspección no los lea; si de verdad faltara,
+    # `ogr2ogr` se niega a escribir una tesela sin saber de dónde parten las coordenadas.
+    reproyecta = bool(job.target_crs_code) or bool(
+        destino
+        and destino.reproyecta_siempre
+        and origen is not None
+        and not origen.lleva_crs_incrustado
+    )
 
     # **Coordenadas locales, declaradas por una persona.** Una nube de escáner sin GNSS no
     # tiene EPSG que poner: está en el sistema de la estación, con el origen en 0. Para ella
@@ -135,8 +146,6 @@ def _exigir_crs(job: ConversionJob, inspeccion) -> None:
         )
         return
 
-    destino = catalogo.FORMATOS.get(job.target_format_code)
-    origen = catalogo.FORMATOS.get(job.source_format_code)
     lo_exige = bool(destino and destino.lleva_crs_incrustado and destino.familia == catalogo.RASTER)
 
     # **En nubes de puntos no hay excepción.** En ráster se admite convertir sin

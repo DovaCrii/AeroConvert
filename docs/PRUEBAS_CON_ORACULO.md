@@ -1071,3 +1071,37 @@ cd /opt/aeroconvert && sudo -u aeroconvert .venv/bin/python -m pytest -q -m orac
 La prueba pide el PDF con reconocimiento sobre esa misma hoja y **PDFium** (otro lector) busca
 «CONTROL» y «7391» en la capa de texto que escribió Tesseract. Anotar aquí la fecha, la versión de
 Tesseract y el idioma usado.
+
+## Corrida del 2026-10-13: GeoParquet, FlatGeobuf y PMTiles contra `ogrinfo` (F21.4)
+
+**Lo medido aquí** (QGIS 4.0.2, GDAL 3.12.4, `ogrinfo --formats` lista `Parquet (rw+uv)`, `FlatGeobuf
+(rw+v)` y `PMTiles (rw+v)`). Datos sintéticos de resultado conocido: tres lotes de 100 x 100 m en
+EPSG:32719, de esquina (495000, 7318000), (495200, 7318000) y (495400, 7318000), con atributos
+`nombre` (L1, L2, L3) y `numero` (1, 2, 3). Los escribe `ogr2ogr` por el motor y los lee **`ogrinfo
+-json`**, otro programa:
+
+- **GeoParquet y FlatGeobuf:** `featureCount` 3, geometría `Polygon`, el WKT de la capa lleva
+  `ID["EPSG",32719]`, los seis atributos coinciden y el primer vértice de L1 es exactamente
+  (495000,0, 7318000,0). Ida y vuelta a GeoPackage: los tres lotes. (FlatGeobuf devuelve las entidades
+  en el orden de su índice espacial, no en el de entrada: la prueba ordena.)
+- **PMTiles:** el CRS de la capa es «WGS 84 / Pseudo-Mercator» y los atributos de los tres lotes están;
+  salen como `MultiPolygon`. Vueltos a UTM 19 sur con pyproj, la caja de las teselas cae a ≤ 5 m de
+  (495000, 7318000) y (495500, 7318100). En una prueba de exploración, un polígono y una línea de dos
+  vértices dieron **tres** entidades (la línea se partió por tesela, `MultiLineString`): el recuento de
+  salida no es el de entrada, y la prueba exige «al menos tres». Un origen **sin CRS** hace fallar a
+  `ogr2ogr` («PROJ: webmerc: Invalid latitude»), de ahí que el trabajo se detenga antes si el origen no
+  trae su sistema dentro.
+- El original conserva `sha256` y `mtime` en el camino feliz y en los tres desenlaces malos de un motor
+  que devuelve 0 (sin archivo, archivo vacío, basura que `ogrinfo` no lee).
+
+**Lo que esta corrida no prueba:**
+
+- **Un GDAL sin el controlador, o con él en solo lectura.** En esta estación los tres están: el caso
+  apagado se prueba con la sonda forzada (`monkeypatch` de `sondas.sondar_ogr`) y no contra un GDAL real
+  que carezca de él. En `p340` (Ubuntu), al cerrar el despliegue: `ogrinfo --formats | grep -E
+  "Parquet|FlatGeobuf|PMTiles"` y abrir «Compatibilidad»; si Parquet falta, el paso que se enseña es
+  `libgdal-arrow-parquet`, **nombre de paquete que no se comprobó contra los repositorios de Ubuntu**.
+- **La apertura en QGIS** (aceptación manual): abrir un `.parquet`, un `.fgb` y un `.pmtiles` producidos
+  por la aplicación y comprobar que las capas se ven en el sitio. No se hizo aquí.
+- **Civil 3D y ArcGIS Pro**: no se comprobó que abran ninguno de los tres, y por eso no son destinos
+  de sus perfiles.

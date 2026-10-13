@@ -253,6 +253,49 @@ def sondar_ogr() -> EstadoGdal:
     return estado
 
 
+def sondar_escritura_ogr(
+    controlador: str, *, formato: str, de_donde: str, alternativas: tuple[str, ...] = ()
+) -> Disponibilidad:
+    """Si **este** GDAL trae el controlador OGR de un formato **y sabe crear archivos** con él.
+
+    Son dos preguntas y dos motivos, porque son dos arreglos distintos: `sin-driver-<formato>` (no
+    está: otra compilación de GDAL) y `sin-escritura-ogr` (está, pero solo lee: ni siquiera otra
+    versión lo arregla siempre). GeoParquet depende de que GDAL se compilara con Arrow, y PMTiles
+    de que sea GDAL 3.8 o posterior: un GDAL de 2022 no los trae y eso no es un fallo, es una
+    capacidad ausente que se muestra apagada, con su alternativa (regla 4).
+
+    No lanza ninguna conversión: lee la lista de `ogrinfo --formats`, cacheada.
+    """
+    ogr = sondar_ogr()
+    if not ogr.disponible:
+        return Disponibilidad.no(
+            "motor-no-disponible",
+            ogr.motivo,
+            sugerencia="Revisa INSTALL.md.",
+            alternativas=alternativas,
+        )
+
+    clave = controlador.upper()
+    if clave not in ogr.controladores:
+        return Disponibilidad.no(
+            f"sin-driver-{formato}",
+            f"Esta instalacion de GDAL no trae el controlador {controlador}.",
+            sugerencia=de_donde,
+            alternativas=alternativas,
+            version=ogr.version,
+        )
+    if clave not in ogr.escribibles:
+        return Disponibilidad.no(
+            "sin-escritura-ogr",
+            f"El controlador {controlador} de esta instalacion de GDAL lee, pero no sabe crear "
+            "archivos.",
+            sugerencia=de_donde,
+            alternativas=alternativas,
+            version=ogr.version,
+        )
+    return Disponibilidad.si(ogr.version)
+
+
 def sondar_proj() -> Disponibilidad:
     """Que PROJ tenga su base de datos donde dice.
 

@@ -64,6 +64,10 @@ CONTROLADOR = {
     "gml": "GML",
     "gpx": "GPX",
     "dxf": "DXF",
+    # Los tres de F21.4: los escribe `MotorOgrDestinoModerno`, que **sondea** el controlador.
+    "geoparquet": "Parquet",
+    "flatgeobuf": "FlatGeobuf",
+    "pmtiles": "PMTiles",
 }
 
 #: Origenes que OGR lee sin ayuda de nadie.
@@ -784,6 +788,194 @@ class MotorOgrVector(Motor):
         return _verificar_con_ogrinfo(trabajo, salida, super().verificar(trabajo, salida))
 
 
+class MotorOgrDestinoModerno(Motor):
+    """GeoParquet, FlatGeobuf y PMTiles por OGR, **cada uno con su propia sonda** (F21.4).
+
+    Son tres motores y no uno porque la disponibilidad se pregunta por motor, y las tres cosas no
+    se instalan juntas: FlatGeobuf viene en cualquier GDAL reciente, GeoParquet depende de que se
+    compilara con Arrow, y PMTiles pide GDAL 3.8. Un solo motor apagaría los tres por el que falte,
+    o encendería el que no es. Cada subclase fija su `destino`, su controlador y su alternativa.
+
+    **Que el controlador esté no significa que escriba**: se miran las banderas (`rw+`), no solo
+    la lista (`sondas.sondar_escritura_ogr`). Si falta algo, la celda sale apagada con motivo y con
+    GeoPackage o GeoJSON como alternativa; nunca se entrega otro formato en su lugar.
+
+    Declara los pares **desde** los orígenes vectoriales habituales **y desde** su propio formato
+    hacia los destinos clásicos (se necesita el mismo controlador para leerlo). No declara pares
+    entre dos formatos nuevos: pasan por GeoPackage.
+    """
+
+    familia = "vector"
+    prioridad = 20
+    #: El código del catálogo, el nombre del controlador de OGR y qué decir si no está.
+    destino: str = ""
+    controlador: str = ""
+    de_donde: str = ""
+    alternativas: tuple[str, ...] = ("gpkg", "geojson")
+
+    def pares(self) -> frozenset[ParDeFormatos]:
+        entran = {ParDeFormatos(origen, self.destino) for origen in ORIGENES_VECTORIALES}
+        salen = {ParDeFormatos(self.destino, otro) for otro in DESTINOS}
+        return frozenset(entran | salen)
+
+    def disponibilidad(self) -> Disponibilidad:
+        from apps.engines import sondas
+
+        base = _sonda_ogr()
+        if not base.disponible:
+            return base
+        return sondas.sondar_escritura_ogr(
+            self.controlador,
+            formato=self.destino,
+            de_donde=self.de_donde,
+            alternativas=self.alternativas,
+        )
+
+    def opciones(self, par: ParDeFormatos) -> tuple[OpcionDeMotor, ...]:
+        return MotorOgrVector().opciones(par)
+
+    def plan(self, trabajo) -> PlanDeEjecucion:
+        if trabajo.target_format_code != self.destino:
+            # De este formato hacia uno clásico: es la conversión de siempre, con otro origen.
+            return MotorOgrVector().plan(trabajo)
+
+        origen = Path(trabajo.source_path)
+        destino = Path(trabajo.output_path)
+        parcial = ruta_parcial(destino)
+        argv: list[str] = [_bin("ogr2ogr"), "-f", self.controlador, str(parcial), str(origen)]
+        argv += self._argumentos_propios(trabajo)
+        return PlanDeEjecucion(
+            argv=tuple(argv),
+            ruta_de_salida=destino,
+            env=entorno_de_gdal(),
+            timeout_s=1800,
+            emite_progreso=False,
+        )
+
+    def _argumentos_propios(self, trabajo) -> list[str]:
+        """El CRS y las opciones. Mismas reglas que `MotorOgrVector`: solo si lo piden."""
+        opciones = dict(trabajo.options or {})
+        argv: list[str] = []
+        declarado = str(opciones.get("crs_destino", "") or "").strip()
+        if trabajo.target_crs_code:
+            argv += [
+                "-t_srs",
+                f"{trabajo.target_crs_authority or 'EPSG'}:{trabajo.target_crs_code}",
+            ]
+        elif declarado:
+            argv += ["-t_srs", declarado if ":" in declarado else f"EPSG:{declarado}"]
+        if opciones.get("solo_geometria"):
+            argv += ["-select", ""]
+        argv += ["-overwrite"]
+        return argv
+
+    def verificar(self, trabajo, salida: Path) -> Verificacion:
+        return _verificar_con_ogrinfo(trabajo, salida, super().verificar(trabajo, salida))
+
+
+class MotorOgrGeoparquet(MotorOgrDestinoModerno):
+    id = "ogr-geoparquet"
+    nombre = "OGR (GeoParquet)"
+    destino = "geoparquet"
+    controlador = "Parquet"
+    de_donde = (
+        "Hace falta GDAL 3.5 o posterior compilado con Arrow y Parquet (en Ubuntu, el paquete "
+        "libgdal-arrow-parquet; la compilación de QGIS lo trae)."
+    )
+
+
+class MotorOgrFlatgeobuf(MotorOgrDestinoModerno):
+    id = "ogr-flatgeobuf"
+    nombre = "OGR (FlatGeobuf)"
+    destino = "flatgeobuf"
+    controlador = "FlatGeobuf"
+    de_donde = "Hace falta GDAL 3.1 o posterior (cualquier compilación reciente lo trae)."
+
+
+class MotorOgrPmtiles(MotorOgrDestinoModerno):
+    """PMTiles: **teselas** en Web Mercator, y no una copia de los datos.
+
+    Tres diferencias con los otros dos, todas medidas contra GDAL 3.12 y no supuestas:
+
+    - **Siempre reproyecta** (a EPSG:3857), así que sin CRS en el origen la conversión se detiene
+      (`Formato.reproyecta_siempre`) y no se acepta un `-t_srs` aparte: lo que se pide es el CRS
+      del origen y lo demás lo hace el controlador. Sin CRS, OGR falla con «Invalid latitude».
+    - **Las entidades se parten por tesela**: una línea de dos tramos sale como varias entidades
+      (`MultiLineString`) y un polígono grande en trozos. El recuento de salida **no** es el de
+      entrada, y por eso el oráculo comprueba atributos y CRS, y «al menos tantas».
+    - **El zoom lo decide quien entrega**: `MINZOOM`/`MAXZOOM` entran como opciones. El 14 por
+      omisión es un compromiso (≈ 10 m/píxel en el ecuador, de un plano a escala de obra) y se
+      puede cambiar; el del controlador, 5, deja los planos en bloques.
+    """
+
+    id = "ogr-pmtiles"
+    nombre = "OGR (PMTiles)"
+    destino = "pmtiles"
+    controlador = "PMTiles"
+    de_donde = (
+        "Hace falta GDAL 3.8 o posterior (la compilación de QGIS reciente lo trae; el de Ubuntu "
+        "24.04 también)."
+    )
+
+    ZOOM_MINIMO = 0
+    ZOOM_MAXIMO = 14
+
+    def opciones(self, par: ParDeFormatos) -> tuple[OpcionDeMotor, ...]:
+        if par.destino != self.destino:
+            return super().opciones(par)
+        return (
+            OpcionDeMotor(
+                "zoom_minimo",
+                "Zoom mínimo",
+                "entero",
+                por_defecto=self.ZOOM_MINIMO,
+                minimo=0,
+                maximo=22,
+                ayuda="El nivel más lejano en que se dibuja. 0 es el mundo entero.",
+            ),
+            OpcionDeMotor(
+                "zoom_maximo",
+                "Zoom máximo",
+                "entero",
+                por_defecto=self.ZOOM_MAXIMO,
+                minimo=0,
+                maximo=22,
+                ayuda=(
+                    "El nivel más cercano. Más zoom, más detalle y un archivo más grande: "
+                    "14 sirve para un plano de obra; 18 para un lote."
+                ),
+            ),
+        )
+
+    def _argumentos_propios(self, trabajo) -> list[str]:
+        opciones = dict(trabajo.options or {})
+        argv: list[str] = []
+
+        # El sistema del origen, **solo** cuando lo declaró una persona porque el archivo no lo
+        # trae (regla 3: se anota en la bitácora y se etiqueta; nunca se adivina). Si el archivo
+        # lo trae, lo manda el archivo.
+        autoridad = getattr(trabajo, "source_crs_authority", "") or "EPSG"
+        codigo = getattr(trabajo, "source_crs_code", "") or ""
+        if codigo and getattr(trabajo, "source_crs_origin", "") == "declarado":
+            argv += ["-a_srs", f"{autoridad}:{codigo}"]
+
+        minimo = _zoom(opciones.get("zoom_minimo"), self.ZOOM_MINIMO)
+        maximo = max(_zoom(opciones.get("zoom_maximo"), self.ZOOM_MAXIMO), minimo)
+        argv += ["-dsco", f"MINZOOM={minimo}", "-dsco", f"MAXZOOM={maximo}"]
+        if opciones.get("solo_geometria"):
+            argv += ["-select", ""]
+        argv += ["-overwrite"]
+        return argv
+
+
+def _zoom(valor, por_omision: int) -> int:
+    """Un nivel de zoom entero entre 0 y 22; lo que no sea eso vuelve al valor por omisión."""
+    try:
+        return min(22, max(0, int(valor)))
+    except (TypeError, ValueError):
+        return por_omision
+
+
 # --- La verificacion ---------------------------------------------------------
 
 
@@ -878,3 +1070,6 @@ def registrar_todos() -> None:
     registry.registrar(MotorDesdeLandXml())
     registry.registrar(MotorCadPorOda())
     registry.registrar(MotorOgrVector())
+    registry.registrar(MotorOgrGeoparquet())
+    registry.registrar(MotorOgrFlatgeobuf())
+    registry.registrar(MotorOgrPmtiles())

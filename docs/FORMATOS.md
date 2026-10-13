@@ -92,6 +92,28 @@ el hallazgo que AeroBim documentó y que aquí se comprueba solo.
 SHP, GeoPackage, GeoJSON, TopoJSON, FlatGeobuf, GeoParquet, KML/KMZ, GML, GPX, MapInfo,
 DXF, **archivos de puntos PNEZD/PENZD**, LandXML.
 
+### GeoParquet, FlatGeobuf y PMTiles (F21.4)
+
+| Formato | Controlador OGR | Se necesita | Si falta |
+| --- | --- | --- | --- |
+| GeoParquet | `Parquet` | GDAL 3.5 o posterior compilado con Arrow y Parquet | `sin-driver-geoparquet` |
+| FlatGeobuf | `FlatGeobuf` | GDAL 3.1 o posterior | `sin-driver-flatgeobuf` |
+| PMTiles | `PMTiles` | GDAL 3.8 o posterior | `sin-driver-pmtiles` |
+
+Los tres se **sondean**, no se suponen: el controlador tiene que figurar en `ogrinfo --formats` **con
+`w`** (`rw+`); si solo lee, el motivo es `sin-escritura-ogr`. Apagados salen con GeoPackage y GeoJSON como
+alternativa. Se convierte **desde** los orígenes vectoriales habituales y **hacia** los clásicos; entre dos
+formatos nuevos se pasa por GeoPackage. Una libreta de puntos todavía no los tiene como destino.
+
+- **GeoParquet y FlatGeobuf** llevan el CRS y los atributos dentro y no reproyectan salvo que se pida.
+- **PMTiles** son teselas en Web Mercator, para un visor sin servidor: es una entrega para **ver**, no para
+  medir. Reproyecta siempre, así que sin CRS en el origen (SHP sin `.prj`, DXF) la conversión se detiene
+  (regla 3); las entidades se parten por tesela (el recuento de salida es mayor o igual) y el zoom máximo
+  (14 por omisión) lo decide quien entrega.
+- **Quién los abre:** QGIS los abre los tres por OGR; el visor web, PMTiles y FlatGeobuf por rangos HTTP.
+  Civil 3D y ArcGIS Pro **no** figuran como destinos de estos formatos porque no se comprobó que los abran;
+  para ellos, GeoPackage o Shapefile.
+
 ## Datos GNSS: del receptor a RINEX
 
 | Formato | Lee | Escribe | Nota |

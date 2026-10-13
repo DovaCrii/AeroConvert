@@ -86,6 +86,15 @@ class Formato:
     #: probabilidad. Saberlo no es adivinar, y saberlo importa -- es lo que permite avisar
     #: de que un KMZ llevado a DXF sin reproyectar sale en grados.
     crs_fijo: str = ""
+    #: `True` si **escribir en este formato siempre reproyecta**, sea cual sea el sistema del
+    #: origen.
+    #:
+    #: PMTiles son teselas en Web Mercator: el motor no puede escribir una sola tesela sin saber de
+    #: qué sistema parten las coordenadas, y con un origen sin CRS la reproyección falla o, peor,
+    #: coloca la obra donde no está. Por eso, si el origen no lleva su CRS dentro (SHP, DXF, DGN) y
+    #: nadie lo declaró, la conversión se detiene (regla 3), igual que cuando el trabajo pide
+    #: reproyectar (`apps/jobs/exigencias.py`).
+    reproyecta_siempre: bool = False
     #: Extensiones que viajan al lado y sin las cuales se pierde informacion.
     acompanantes: frozenset[str] = field(default_factory=frozenset)
     nota: str = ""
@@ -365,6 +374,43 @@ FORMATOS: dict[str, Formato] = {
         nombre="GeoJSON",
         extensiones=frozenset({".geojson", ".json"}),
         nota="Por norma va en EPSG:4326. Cualquier otra cosa hay que declararla aparte.",
+    ),
+    # Los tres formatos «modernos» (F21.4) los escribe OGR **solo si esta instalación de GDAL trae
+    # su controlador y sabe crear archivos** (`apps/vector/motores.py`): FlatGeobuf desde GDAL 3.1,
+    # GeoParquet desde 3.5 (y compilado con Arrow), PMTiles desde 3.8. Si no, la celda sale apagada
+    # con su motivo, no oculta.
+    "geoparquet": _f(
+        codigo="geoparquet",
+        familia=VECTOR,
+        nombre="GeoParquet",
+        extensiones=frozenset({".parquet", ".geoparquet"}),
+        firmas=(b"PAR1",),
+        extension_de_salida=".parquet",
+        nota=(
+            "Columnar, con el CRS dentro. Es lo que leen DuckDB, GeoPandas y QGIS. Una tabla "
+            "Parquet sin columna de geometría no es GeoParquet."
+        ),
+    ),
+    "flatgeobuf": _f(
+        codigo="flatgeobuf",
+        familia=VECTOR,
+        nombre="FlatGeobuf",
+        extensiones=frozenset({".fgb"}),
+        firmas=(b"fgb\x03fgb\x00", b"fgb\x02fgb\x00"),
+        nota="Un solo archivo con CRS y atributos dentro, que un visor lee por rangos HTTP.",
+    ),
+    "pmtiles": _f(
+        codigo="pmtiles",
+        familia=VECTOR,
+        nombre="PMTiles",
+        extensiones=frozenset({".pmtiles"}),
+        firmas=(b"PMTiles",),
+        reproyecta_siempre=True,
+        nota=(
+            "Teselas vectoriales en Web Mercator (EPSG:3857) para un visor web, sin servidor. Es "
+            "una entrega para ver, no para medir: las entidades se parten por tesela y las "
+            "coordenadas se redondean a la cuadrícula de la tesela."
+        ),
     ),
     "kml": _f(
         codigo="kml",

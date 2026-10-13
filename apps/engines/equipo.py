@@ -83,6 +83,36 @@ PASOS: dict[str, Paso] = {
         "Corrija AEROCONVERT_ECW_BIN en el .env o déjela vacía.",
         "Corrija AEROCONVERT_ECW_BIN en el .env o déjela vacía.",
     ),
+    "sin-driver-geoparquet": Paso(
+        PERSONA,
+        "sudo apt install gdal-bin libgdal-arrow-parquet (GDAL 3.5 o posterior; en Ubuntu el "
+        "controlador Parquet va en ese paquete aparte), o un GDAL de conda-forge.",
+        "La compilación de QGIS ya trae Parquet: apunte AEROCONVERT_GDAL_BIN a su carpeta bin. "
+        "ogrinfo --formats debe listar Parquet.",
+        "Mientras tanto sirven GeoPackage y GeoJSON.",
+    ),
+    "sin-driver-flatgeobuf": Paso(
+        PERSONA,
+        "sudo apt install gdal-bin (GDAL 3.1 o posterior trae FlatGeobuf).",
+        "QGIS lo trae: apunte AEROCONVERT_GDAL_BIN a su carpeta bin. ogrinfo --formats debe "
+        "listar FlatGeobuf.",
+        "Mientras tanto sirven GeoPackage y GeoJSON.",
+    ),
+    "sin-driver-pmtiles": Paso(
+        PERSONA,
+        "Hace falta GDAL 3.8 o posterior: sudo apt install gdal-bin en Ubuntu 24.04 o posterior, "
+        "o un GDAL de conda-forge.",
+        "QGIS reciente (GDAL 3.8 o posterior): apunte AEROCONVERT_GDAL_BIN a su carpeta bin. "
+        "ogrinfo --formats debe listar PMTiles.",
+        "Mientras tanto sirven GeoPackage y GeoJSON.",
+    ),
+    "sin-escritura-ogr": Paso(
+        PERSONA,
+        "El controlador está pero solo lee. Use otra compilación de GDAL (conda-forge) que lo "
+        "escriba: ogrinfo --formats debe mostrarlo con «rw+».",
+        "Lo mismo: una compilación de GDAL, como la de QGIS, donde el controlador figure «rw+».",
+        "Mientras tanto sirven GeoPackage y GeoJSON.",
+    ),
     "sin-conversor": Paso(
         PERSONA,
         "Descargue ODA File Converter (gratuito, pide registro en la Open Design Alliance), "

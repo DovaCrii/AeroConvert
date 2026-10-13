@@ -154,6 +154,11 @@ QGIS = PerfilDeDestino(
         "las",
         "laz",
         "copc",
+        # Los tres de F21.4: QGIS los abre por OGR (GeoParquet y FlatGeobuf como capas normales,
+        # PMTiles vectorial como capa de teselas) siempre que su GDAL traiga el controlador.
+        "geoparquet",
+        "flatgeobuf",
+        "pmtiles",
         # QGIS abre una libreta de puntos como **texto delimitado**, preguntando qué columna
         # es la X y cuál la Y. Decir que «no la abre» seria mentir; el veredicto de una
         # libreta lo escribe `_veredicto_de_libreta`, que es donde está el matiz que importa.
@@ -202,7 +207,8 @@ WEB = PerfilDeDestino(
     nombre="Visor web",
     descripcion="COG servido por rangos HTTP: se ve el trozo que se mira, no el archivo.",
     formatos_preferidos=("cog",),
-    formatos_aceptados=("mbtiles", "geojson", "copc"),
+    # PMTiles y FlatGeobuf son lo que un visor lee **por rangos HTTP**, sin servidor de teselas.
+    formatos_aceptados=("mbtiles", "geojson", "copc", "pmtiles", "flatgeobuf"),
     formato_destino="cog",
     # GeoJSON para lo vectorial y COPC para nubes: los dos formatos que un visor lee sin
     # servidor detras. Y los dos van en EPSG:4326 o por rangos, que es lo que los hace web.

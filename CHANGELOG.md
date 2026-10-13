@@ -5,6 +5,13 @@ Sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
+### Añadido - GeoParquet, FlatGeobuf y PMTiles (F21.4)
+
+- **Tres formatos vectoriales de destino (y de origen hacia los clásicos)**, escritos por OGR: GeoParquet (`.parquet`), FlatGeobuf (`.fgb`) y PMTiles (`.pmtiles`). Cada uno es su propio motor (`ogr-geoparquet`, `ogr-flatgeobuf`, `ogr-pmtiles` en `apps/vector/motores.py`) con su sonda: `sondas.sondar_escritura_ogr` mira si el GDAL instalado trae el controlador **y si sabe crear archivos** (`rw+`). Si no, la celda sale apagada con `sin-driver-geoparquet`, `sin-driver-flatgeobuf`, `sin-driver-pmtiles` o `sin-escritura-ogr`, su paso de instalación en `apps/engines/equipo.py` y GeoPackage o GeoJSON como alternativa; nunca oculta ni sustituida.
+- PMTiles lleva dos opciones del motor, `zoom_minimo` y `zoom_maximo` (0 y 14 por omisión), y **siempre reproyecta a Web Mercator**: si el origen no trae su sistema dentro (SHP sin `.prj`, DXF, DGN) y nadie lo declaró, la conversión se detiene con `crs-ausente` (`Formato.reproyecta_siempre`, `apps/jobs/exigencias.py`). Las entidades salen partidas por tesela: el recuento no es el de entrada.
+- Los perfiles QGIS (los tres) y Visor web (PMTiles y FlatGeobuf) los aceptan; Civil 3D y ArcGIS Pro no, porque no se comprobó que los abran.
+- `apps/vector/test_formatos_modernos.py`: 36 pruebas sin GDAL (comando, sonda apagada y encendida forzadas, firmas, CRS, original intacto en los tres desenlaces malos de un motor que devuelve 0) y 6 `@pytest.mark.oraculo` contra `ogrinfo -json` (recuento, tipo de geometría, EPSG:32719, atributos y coordenadas de tres lotes sintéticos; PMTiles vuelta a UTM con pyproj).
+
 ### Añadido - frontera de documentos vigilada (F21.2)
 
 - **pps/core/test_frontera_documentos.py**: por análisis de `ast`, ninguna de las nueve apps geoespaciales importa `apps.documents` (salvo las cuatro entradas declaradas de vuelos), y las rutas `documents:` y plantillas `documents/` que cruzan quedan declaradas. Falla ante un intruso (módulo sintético en carpeta temporal) y cuando una excepción ya no hace falta.

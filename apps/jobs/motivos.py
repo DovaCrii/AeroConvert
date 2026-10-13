@@ -61,6 +61,30 @@ MOTIVOS: dict[str, Motivo] = dict(
             "AEROCONVERT_ECW_BIN apunta a un archivo que no existe.",
             "Corrige la ruta o deja la variable vacia.",
         ),
+        _m(
+            "sin-driver-geoparquet",
+            "Esta instalación de GDAL no trae el controlador Parquet, que es el que escribe "
+            "GeoParquet.",
+            "Hace falta un GDAL 3.5 o posterior compilado con Arrow y Parquet. Mientras tanto "
+            "sirven GeoPackage y GeoJSON.",
+        ),
+        _m(
+            "sin-driver-flatgeobuf",
+            "Esta instalación de GDAL no trae el controlador FlatGeobuf.",
+            "Hace falta un GDAL 3.1 o posterior. Mientras tanto sirven GeoPackage y GeoJSON.",
+        ),
+        _m(
+            "sin-driver-pmtiles",
+            "Esta instalación de GDAL no trae el controlador PMTiles.",
+            "Hace falta un GDAL 3.8 o posterior. Mientras tanto sirven GeoPackage y GeoJSON.",
+        ),
+        _m(
+            "sin-escritura-ogr",
+            "El controlador está en esta instalación de GDAL, pero solo sabe leer: no crea "
+            "archivos.",
+            "Hace falta otra compilación de GDAL que lo escriba. Mientras tanto sirven GeoPackage "
+            "y GeoJSON.",
+        ),
         _m("sin-conversor", "No hay conversor configurado para este formato."),
         _m(
             "sin-driver-pdal",
